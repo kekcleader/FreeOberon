@@ -160,7 +160,9 @@ BEGIN error := Platform.OldRW(name, f.fd);
     error := Platform.OldRO(name, f.fd)
   END;
   IF error # 0 THEN Err('file not reopened', f, error) END;
-  f.pos := 0 (* The position in the OS file that is opened anew *)
+  f.pos := 0; (* The position in the OS file that is opened anew *)
+  (* A file that was moved to another volume is another file of the OS *)
+  error := Platform.Identify(f.fd, f.identity)
 END Reopen;
 
 (* When registering a file, it may turn out that the name we want to use
@@ -885,6 +887,9 @@ BEGIN
         errcode := Platform.OldRW(q, f.fd);
         IF errcode = 0 THEN f.workName := f.registerName;
           f.registerName := ''; f.tempFile := FALSE;
+          (* If the temporary file was on another volume, the file with
+             the register name is another file of the OS *)
+          errcode := Platform.Identify(f.fd, f.identity);
           (* !FIXME bug? The just-reopened OS file descriptor has its position at 0.
              Reset f.pos to match, otherwise the next Set will skip a
              needed Platform.Seek (because the stale f.pos happens to

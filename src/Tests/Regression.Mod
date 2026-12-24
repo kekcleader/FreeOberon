@@ -222,6 +222,30 @@ BEGIN F := Files.New(''); Files.Set(w, F, 0);
   Check(Files.Length(F) = 6000, 'Files.Truncate: position after the end')
 END TestFileTruncate;
 
+(* A file that is longer than all buffers of Files, so that it is written
+   as a temporary file first, is registered, opened by its name and
+   replaced by another file with this name. It matters when temporary
+   files are on another volume than the file *)
+PROCEDURE TestFileRegisterLarge;
+CONST name = 'Regression.tmp';
+VAR F, G, H: Files.File;
+  r: Files.Rider;
+  i, res: INTEGER;
+  b: BYTE;
+BEGIN F := Files.New(name); Files.Set(r, F, 0);
+  FOR i := 1 TO 20000 DO Files.Write(r, 65) END;
+  Files.Register(F); G := Files.Old(name);
+  Check(G = F, 'Files.Old: large file that is registered');
+  H := Files.New(name); Files.Set(r, H, 0); Files.Write(r, 66);
+  Files.Register(H);
+  Files.Set(r, F, 19999); Files.Read(r, b);
+  Check((Files.Length(F) = 20000) & (b = 65),
+    'Files.Register: large file that had this name');
+  G := Files.Old(name);
+  Check(G = H, 'Files.Old: file registered in place of a large one');
+  Files.Delete(name, res)
+END TestFileRegisterLarge;
+
 PROCEDURE TestFiles;
 VAR x: SYSTEM.INT64;
   i: INTEGER;
@@ -231,7 +255,8 @@ BEGIN x := 1;
     IF i < 62 THEN x := x * 2 END
   END;
   TestDeletedFile; TestRenamedFile; TestFileStrings; TestFileChars;
-  TestFileLines; TestLongFileName; TestFileEof; TestFileTruncate
+  TestFileLines; TestLongFileName; TestFileEof; TestFileTruncate;
+  TestFileRegisterLarge
 END TestFiles;
 
 PROCEDURE TestInt;
