@@ -506,26 +506,38 @@ BEGIN success := FALSE;
   END ;
 RETURN success END SaveToFile;
 
-PROCEDURE ReadLine(VAR r: Files.Rider; L: Line);
-VAR ch: CHAR; i: INTEGER;
+(** Reads a line of the file into `L`, but does not set L.len.
+    `ch` is the character of the file that is read but not yet taken,
+    `r.eof` tells if there was one. `more` becomes TRUE if the text has
+    one more line after this one, and that may be the rest of the same
+    line of the file, see LineDesc.lineEndLen *)
+PROCEDURE ReadLine(VAR r: Files.Rider; VAR ch: CHAR; L: Line;
+    VAR more: BOOLEAN);
+VAR i: INTEGER;
 BEGIN i := 0;
-  Files.ReadChar(r, ch);
   WHILE ~r.eof & (i < LEN(L.s) - 1) & (ch # 0AX) & (ch # 0DX) DO
     L.s[i] := ch; Files.ReadChar(r, ch); INC(i)
   END;
-  L.s[i] := 0X;
-  IF ch = 0DX THEN
+  L.s[i] := 0X; more := ~r.eof;
+  IF r.eof THEN L.lineEndLen := 1
+  ELSIF ch = 0DX THEN
     L.lineEndLen := 2; (* Assume CRLF (DOS) *)
-    Files.ReadChar(r, ch); (* Skip LF *)
-    IF ch # 0AX THEN Out.String('Bad text file: 0DX without 0AX.'); Out.Ln END
-  ELSE L.lineEndLen := 1 (* Assume LF (UNIX) *)
+    Files.ReadChar(r, ch);
+    IF ~r.eof & (ch = 0AX) THEN Files.ReadChar(r, ch) (* Skip LF *)
+    ELSE Out.String('Bad text file: 0DX without 0AX.'); Out.Ln
+    END
+  ELSIF ch = 0AX THEN
+    L.lineEndLen := 1; (* Assume LF (UNIX) *)
+    Files.ReadChar(r, ch)
+  ELSE L.lineEndLen := 0 (* The line is full and continues in the next *)
   END
 END ReadLine;
 
 PROCEDURE (t: Text) LoadFromFile*(fname: ARRAY OF CHAR): BOOLEAN, NEW;
 VAR f: Files.File; r: Files.Rider;
-  success: BOOLEAN;
+  success, more: BOOLEAN;
   L: Line;
+  ch: CHAR;
   lf, crlf: INTEGER; (* Count of CR and CRLF line endings *)
 BEGIN success := FALSE; lf := 0; crlf := 0;
   IF fname[0] # 0X THEN
@@ -535,14 +547,16 @@ BEGIN success := FALSE; lf := 0; crlf := 0;
       Files.Set(r, f, 0);
       L := NewLine();
       t.first := L; t.cur := L; t.scrFirst := L;
-      ReadLine(r, L);
+      Files.ReadChar(r, ch); ReadLine(r, ch, L, more);
       L.len := Strings.Length(L.s);
-      WHILE ~r.eof DO
-        IF L.lineEndLen = 2 THEN INC(crlf) ELSE INC(lf) END;
+      WHILE more DO
+        IF L.lineEndLen = 2 THEN INC(crlf)
+        ELSIF L.lineEndLen = 1 THEN INC(lf)
+        END;
         L.next := NewLine();
         L.next.prev := L;
         L := L.next;
-        ReadLine(r, L);
+        ReadLine(r, ch, L, more);
         L.len := Strings.Length(L.s)
       END;
       t.winLineEndings := crlf > lf;
