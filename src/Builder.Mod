@@ -532,10 +532,12 @@ BEGIN Files.ReadChar(R, ch);
   IF ch = 0AX THEN INC(line); col := 1 ELSE INC(col) END
 END ReadCh;
 
-PROCEDURE ReadLinkInfo(VAR R: Files.Rider; VAR ch: CHAR;
+(* Reads a mark of a comment. `ch` is the character after '%', `last` is
+   the character before `ch`. Stops at the next '%' or at the parenthesis
+   that closes the comment, and leaves both for SkipComment to read *)
+PROCEDURE ReadLinkInfo(VAR R: Files.Rider; VAR ch, last: CHAR;
     VAR line, col: INTEGER);
 VAR s: ARRAY 40960 OF CHAR;
-  last: CHAR;
   i: INTEGER;
 BEGIN
   IF ch = 'L' THEN ReadCh(R, ch, line, col);
@@ -557,15 +559,17 @@ BEGIN
   END
 END ReadLinkInfo;
 
+(* Skips a comment and the spaces after it. `ch` is the character after
+   the opening of the comment *)
 PROCEDURE SkipComment(VAR R: Files.Rider; VAR ch: CHAR;
     VAR line, col: INTEGER);
 VAR last: CHAR;
-BEGIN
-  last := ch; ReadCh(R, ch, line, col);
+BEGIN last := 0X;
   WHILE ~R.eof & ~((last = '*') & (ch = ')')) DO
-    IF (last = '(') & (ch = '*') THEN SkipComment(R, ch, line, col)
-    ELSIF (ch = '%') & (findLinkInfo # NIL) THEN
-      ReadCh(R, ch, line, col); ReadLinkInfo(R, ch, line, col)
+    IF (last = '(') & (ch = '*') THEN (* A comment inside of the comment *)
+      ReadCh(R, ch, line, col); SkipComment(R, ch, line, col); last := 0X
+    ELSIF (ch = '%') & (findLinkInfo # NIL) THEN last := ch;
+      ReadCh(R, ch, line, col); ReadLinkInfo(R, ch, last, line, col)
     ELSE last := ch; ReadCh(R, ch, line, col)
     END
   END;
