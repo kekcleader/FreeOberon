@@ -154,25 +154,56 @@ BEGIN t.selected := TRUE;
   t.selR := L.len
 END SelectAll;
 
-PROCEDURE (t: Text) MoveToLineCol*(line, col, winH: INTEGER), NEW;
-VAR i, centerY, tx, ty: INTEGER; L: Line;
-BEGIN L := t.first; tx := 0; ty := 0; DEC(line); DEC(col);
-  WHILE (L.next # NIL) & (ty # line) DO L := L.next; INC(ty) END;
-  WHILE (L.s[tx] # 0X) & (col > 0) DO DEC(col); INC(tx) END;
-  t.x := tx; t.y := ty; t.cur := L;
-  IF (ty >= t.scrY + winH) OR (ty < t.scrY) THEN 
+(** Puts the cursor in line number `y` (the first line is 0) and scrolls
+    the text if the line is not in the window, which is `winH` lines high.
+    `y` and `x` are made to fit the text *)
+PROCEDURE (t: Text) MoveTo(x, y, winH: INTEGER), NEW;
+VAR i, ty: INTEGER; L: Line;
+BEGIN L := t.first; ty := 0;
+  WHILE (L.next # NIL) & (ty < y) DO L := L.next; INC(ty) END;
+  IF x > L.len THEN x := L.len ELSIF x < 0 THEN x := 0 END;
+  t.x := x; t.y := ty; t.cur := L;
+  IF (ty >= t.scrY + winH) OR (ty < t.scrY) THEN
     i := winH DIV 2;
     WHILE (L.prev # NIL) & (i # 0) DO L := L.prev; DEC(i); DEC(ty) END;
     t.scrFirst := L; t.scrY := ty
   END
+END MoveTo;
+
+(** Puts the cursor in line `line` and column `col` of the file, both
+    counted from 1 *)
+PROCEDURE (t: Text) MoveToLineCol*(line, col, winH: INTEGER), NEW;
+VAR tx, ty: INTEGER; L: Line;
+BEGIN L := t.first; tx := 0; ty := 0; DEC(line); DEC(col);
+  (* `line` and `col` count as in the file, see LineDesc.lineEndLen *)
+  WHILE (L.next # NIL) & (line > 0) DO
+    IF L.lineEndLen # 0 THEN DEC(line) END;
+    L := L.next; INC(ty)
+  END;
+  WHILE (col >= L.len) & (L.lineEndLen = 0) & (L.next # NIL) DO
+    DEC(col, L.len); L := L.next; INC(ty)
+  END;
+  WHILE (L.s[tx] # 0X) & (col > 0) DO DEC(col); INC(tx) END;
+  t.MoveTo(tx, ty, winH)
 END MoveToLineCol;
+
+(** Gives the line and the column of the cursor in the file, both counted
+    from 1, see LineDesc.lineEndLen *)
+PROCEDURE (t: Text) GetLineCol*(VAR line, col: INTEGER), NEW;
+VAR L: Line;
+BEGIN line := 1; col := 1; L := t.first;
+  WHILE L # t.cur DO
+    IF L.lineEndLen = 0 THEN INC(col, L.len) ELSE INC(line); col := 1 END;
+    L := L.next
+  END;
+  INC(col, t.x)
+END GetLineCol;
 
 PROCEDURE (t: Text) Select*(selL, selR, selT, selB, winH: INTEGER), NEW;
 VAR count: INTEGER; L: Line;
 BEGIN t.selected := TRUE;
   t.selL := selL; t.selR := selR; t.selT := selT; t.selB := selB;
-  t.x := t.selR; t.y := t.selB;
-  t.MoveToLineCol(t.y + 1, t.x + 1, winH)
+  t.MoveTo(selR, selB, winH)
 END Select;
 
 (** Returns true if at least one whole line is selected,

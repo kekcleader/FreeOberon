@@ -513,7 +513,7 @@ BEGIN
     e := app.windows(Editor.Editor);
     IF (col >= 1) & (line >= 1) THEN
       IF (col = 1) & (line # 1) THEN
-        e.text.MoveToLineCol(line - 1, 256, e.h - 2)
+        e.text.MoveToLineCol(line - 1, MAX(INTEGER), e.h - 2)
       ELSE e.text.MoveToLineCol(line, col, e.h - 2)
       END
     END;
