@@ -8,7 +8,9 @@ RETURN Platform.Time() END Timestamp;
 
 PROCEDURE GetClock*(VAR time, date: INTEGER);
 BEGIN
-  Platform.GetClock(time, date)
+  Platform.GetClock(time, date);
+  (* On Windows, Platform of Ofront+ returns the month greater by one *)
+  IF Platform.Windows THEN DEC(date, 20H) END
 END GetClock;
 
 PROCEDURE GetDateTime*(VAR Y, M, D, h, m, s: INTEGER);

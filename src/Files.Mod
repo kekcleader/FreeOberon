@@ -448,7 +448,9 @@ PROCEDURE GetDate*(f: File; VAR t, d: INTEGER);
 VAR identity: Platform.FileIdentity;
   error: Platform.ErrorCode;
 BEGIN Create(f); error := Platform.Identify(f.fd, identity);
-  Platform.MTimeAsClock(identity, t, d)
+  Platform.MTimeAsClock(identity, t, d);
+  (* On Windows, Platform of Ofront+ returns the month greater by one *)
+  IF Platform.Windows THEN DEC(d, 20H) END
 END GetDate;
 
 (** Returns position of rider `r` in the file.
