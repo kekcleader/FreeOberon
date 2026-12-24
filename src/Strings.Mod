@@ -5,11 +5,6 @@ MODULE Strings;
 %RU Этот модуль предоставляет набор операций над строками (массивами литер),
     которые должны содержать нуль-терминатор (литеру 0X).
      Все позиции в строках начинаются с 0. *)
-IMPORT Reals, SYSTEM;
-
-TYPE
-  REAL = SYSTEM.REAL32;
-  LONGREAL = SYSTEM.REAL64;
 
 (** Returns the number of characters in `s` up to and excluding the first 0X
 %RU Возвращает количество литер в `s` до первого 0X не включительно *)
