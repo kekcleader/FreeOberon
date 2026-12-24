@@ -349,6 +349,10 @@ BEGIN
   s := 'old'; Strings.Extract('abcdefgh', -1, 2, s);
   Check(s = 'ab', 'Strings.Extract: negative position');
   Check(Strings.Pos('bc', 'abc', -1) = 1, 'Strings.Pos: negative position');
+  s := 'abcde'; Strings.Delete(s, 1, 7FFFFFFFH); (* Terminated the program *)
+  Check(s = 'a', 'Strings.Delete: the greatest count');
+  s := 'abcde'; Strings.Delete(s, 2, -1);
+  Check(s = 'abcde', 'Strings.Delete: negative count');
   Check((Strings.Pos('', 'abc', 0) = 0) & (Strings.Pos('', 'abc', 2) = 2) &
     (Strings.Pos('', 'abc', 3) = 3) & (Strings.Pos('', 'abc', 4) = -1) &
     (Strings.Pos('', '', 0) = 0), 'Strings.Pos: empty pattern')

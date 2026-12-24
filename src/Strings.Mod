@@ -64,18 +64,22 @@ END Insert;
 (** Deletes `n` characters from `s` starting at position `pos`
     (0 <= pos < Length(s)).
      If n > Length(s) - pos, the new length of s is pos.
+     If n <= 0, nothing is deleted.
 %RU Удаляет `n` символов из `s`, начиная с позиции `pos`.
     (0 <= pos < Length(s)).
-     Если n > Length(s) - pos, то новая длина s равна pos. *)
+     Если n > Length(s) - pos, то новая длина s равна pos.
+     Если n <= 0, ничего не удаляется. *)
 PROCEDURE Delete*(VAR s: ARRAY OF CHAR; pos, n: INTEGER);
 VAR len, i: INTEGER;
 BEGIN
   len := Length(s);
-  IF pos < 0 THEN pos := 0 ELSIF pos >= len THEN RETURN END;
-  IF pos + n < len THEN
-    i := pos + n; WHILE i < len DO s[i - n] := s[i]; INC(i) END;
-    IF i - n < LEN(s) THEN s[i - n] := 0X END
-  ELSE s[pos] := 0X
+  IF pos < 0 THEN pos := 0 END;
+  IF (pos < len) & (n > 0) THEN
+    IF n < len - pos THEN (* Not pos + n < len: the sum may overflow *)
+      i := pos + n; WHILE i < len DO s[i - n] := s[i]; INC(i) END;
+      s[len - n] := 0X
+    ELSE s[pos] := 0X
+    END
   END
 END Delete;
 
