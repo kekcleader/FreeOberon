@@ -190,6 +190,8 @@
 400 "file not found"
 401 "file contains wrong module name"
 403 "cyclic import of modules"
+404 "variant is given for a module that the program does not import"
+405 "module has no such variant"
 421 "compilation failed"
 422 "linking failed"
 423 "execution failed"

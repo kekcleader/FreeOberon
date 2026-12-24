@@ -36,6 +36,7 @@ TYPE
   VariantDesc = RECORD
     modname: ARRAY 64 OF CHAR;
     variant: ARRAY 64 OF CHAR;
+    imported: BOOLEAN; (** TRUE if the module is in an import list *)
     next: Variant
   END;
 
@@ -74,31 +75,47 @@ PROCEDURE ClearVariants*;
 BEGIN variants := NIL
 END ClearVariants;
 
-(** Adds a module variant spec in "Module:Variant" format *)
+(** Returns the variant requested for the given module, NIL if there is none *)
+PROCEDURE FindVariant(IN modname: ARRAY OF CHAR): Variant;
+VAR v: Variant;
+BEGIN v := variants;
+  WHILE (v # NIL) & (v.modname # modname) DO v := v.next END ;
+RETURN v END FindVariant;
+
+(** Adds a module variant spec in "Module:Variant" format.
+    If a variant of the same module was added before, it is replaced *)
 PROCEDURE AddVariant*(IN spec: ARRAY OF CHAR);
 VAR v: Variant;
+  modname: ARRAY 64 OF CHAR;
   i, j: INTEGER;
-BEGIN NEW(v); i := 0; j := 0;
+BEGIN i := 0; j := 0;
   WHILE (spec[i] # 0X) & (spec[i] # ':') DO
-    v.modname[j] := spec[i]; INC(i); INC(j)
+    IF j < LEN(modname) - 1 THEN modname[j] := spec[i]; INC(j) END;
+    INC(i)
   END;
-  v.modname[j] := 0X;
+  modname[j] := 0X;
+  v := FindVariant(modname);
+  IF v = NIL THEN NEW(v); v.modname := modname$;
+    v.next := variants; variants := v
+  END;
   IF spec[i] = ':' THEN INC(i) END;
   j := 0;
   WHILE spec[i] # 0X DO
-    v.variant[j] := spec[i]; INC(i); INC(j)
+    IF j < LEN(v.variant) - 1 THEN v.variant[j] := spec[i]; INC(j) END;
+    INC(i)
   END;
-  v.variant[j] := 0X;
-  v.next := variants; variants := v
+  v.variant[j] := 0X; v.imported := FALSE
 END AddVariant;
 
-PROCEDURE GetVariant(IN modname: ARRAY OF CHAR;
-    VAR variant: ARRAY OF CHAR): BOOLEAN;
-VAR v: Variant;
-BEGIN v := variants;
-  WHILE (v # NIL) & (v.modname # modname) DO v := v.next END;
-  IF v # NIL THEN variant := v.variant$ END ;
-RETURN v # NIL END GetVariant;
+(** Puts in `fname` the name of the file with extension `ext`, in which the
+    variant `v` is kept inside directory `dir` *)
+PROCEDURE GetVariantFname(v: Variant; IN dir, ext: ARRAY OF CHAR;
+    VAR fname: ARRAY OF CHAR);
+BEGIN fname := dir$; Strings.Append('Variants/', fname);
+  Strings.Append(v.modname, fname); Strings.Append('/', fname);
+  Strings.Append(v.variant, fname); Strings.Append('/', fname);
+  Strings.Append(v.modname, fname); Strings.Append(ext, fname)
+END GetVariantFname;
 
 PROCEDURE ModuleExists(IN fname: ARRAY OF CHAR): BOOLEAN;
 VAR F: Files.File;
@@ -132,18 +149,13 @@ RETURN s[i] # 0X END SplitModName;
 
 PROCEDURE FindModule(IN mod: ARRAY OF CHAR; VAR fname: ARRAY OF CHAR): BOOLEAN;
 VAR ok: BOOLEAN;
-  s, m1, m2, variant: ARRAY 256 OF CHAR;
-BEGIN ok := FALSE;
-  (* 1. If a variant is requested, try Variants/<mod>/<variant>/<mod>.Mod *)
-  IF GetVariant(mod, variant) THEN
-    s := workDir$; Strings.Append('Variants/', s);
-    Strings.Append(mod, s); Strings.Append('/', s);
-    Strings.Append(variant, s); Strings.Append('/', s);
-    Strings.Append(mod, s); Strings.Append('.Mod', s);
+  v: Variant;
+  s, m1, m2: ARRAY 256 OF CHAR;
+BEGIN ok := FALSE; v := FindVariant(mod);
+  IF v # NIL THEN (* Variants/<mod>/<variant>/<mod>.Mod, see CheckVariants *)
+    GetVariantFname(v, workDir, '.Mod', s);
     IF ModuleExists(s) THEN fname := s$; ok := TRUE END
-  END;
-  (* 2. Default: <workDir>/<mod>.Mod *)
-  IF ~ok THEN
+  ELSE (* <mod>.Mod, or <Dir>/<Name>.Mod for a module named DirName *)
     s := workDir$; Strings.Append(mod, s); Strings.Append('.Mod', s);
     IF ModuleExists(s) THEN fname := s$; ok := TRUE
     ELSIF SplitModName(mod, m1, m2) THEN
@@ -613,6 +625,7 @@ PROCEDURE GetModuleInfo(VAR mod: Module; VAR line, col: INTEGER;
 VAR F: Files.File;
   R: Files.Rider;
   top, p: Module;
+  v: Variant;
   ch: CHAR;
   m, s, fname2: ARRAY 256 OF CHAR;
   exit: BOOLEAN;
@@ -638,6 +651,7 @@ BEGIN mod.foreign := FALSE; res := 401; NEW(top); top.next := NIL; p := top;
               IF s = ':=' THEN GetSym(R, ch, s, line, col);
                 m := s; GetSym(R, ch, s, line, col)
               END;
+              v := FindVariant(m); IF v # NIL THEN v.imported := TRUE END;
               IF IsSysModule(m) OR FindModule(m, fname2) THEN
                 NEW(p.next); p := p.next; p.next := NIL; p.s := m$;
                 p.fname := fname2$; p.foreign := FALSE; GetSysLibs(m, p.libs)
@@ -691,15 +705,15 @@ PROCEDURE CollectModules(IN modname, fname: ARRAY OF CHAR; up: Importer;
     VAR foreign: BOOLEAN; VAR res: INTEGER);
 VAR p, mod: Module;
   importer: Importer;
-  varStr: ARRAY 64 OF CHAR;
+  v: Variant;
 BEGIN res := 0(*OK*); foreign := FALSE;
   NEW(mod); mod.s := modname$; mod.fname := fname$;
   mod.foreign := FALSE; mod.next := NIL;
   IF IsSysModule(modname) THEN
-    NEW(p); p.next := NIL;
+    NEW(p); p.next := NIL; v := FindVariant('TermBox');
     IF modname = 'Sound' THEN p.s := 'Graph'
     ELSIF (modname = 'TermBox') & (Config.isWindows OR
-        GetVariant('TermBox', varStr) & (varStr = 'Graph'))
+        (v # NIL) & (v.variant = 'Graph'))
     THEN p.s := 'Graph' (* On Windows it is the only variant, see make.bat *)
     ELSE p.s := modname$
     END;
@@ -732,10 +746,38 @@ PROCEDURE UsedModuleList*(IN modname, fname: ARRAY OF CHAR;
     VAR errFname: ARRAY OF CHAR; VAR errLine, errCol: INTEGER;
     VAR foreign: BOOLEAN; VAR res: INTEGER): Module;
 VAR L: Module;
-BEGIN L := NIL;
+  v: Variant;
+BEGIN L := NIL; v := variants;
+  WHILE v # NIL DO v.imported := FALSE; v := v.next END;
   CollectModules(modname, fname, NIL, L, errFname, errLine, errCol,
     foreign, res) ;
 RETURN L END UsedModuleList;
+
+(** Checks the variants added with AddVariant. To be called after
+    UsedModuleList, which finds out what modules the program imports.
+    Returns 0 if every variant applies to the program, 404 if a variant is
+    given for a module that the program does not import, 405 if the module
+    has no such variant. On error `spec` is that variant as 'Module:Variant' *)
+PROCEDURE CheckVariants*(VAR spec: ARRAY OF CHAR): INTEGER;
+VAR v: Variant;
+  dir, fname: ARRAY 2048 OF CHAR;
+  res: INTEGER;
+BEGIN res := 0; v := variants;
+  WHILE (res = 0) & (v # NIL) DO
+    IF ~v.imported THEN res := 404
+    ELSE
+      IF IsSysModule(v.modname) THEN (* Compiled by make.sh or make.bat *)
+        AppendDataBin(dir); GetVariantFname(v, dir, '.o', fname)
+      ELSE GetVariantFname(v, workDir, '.Mod', fname)
+      END;
+      IF ~ModuleExists(fname) THEN res := 405 END
+    END;
+    IF res = 0 THEN v := v.next END
+  END;
+  IF res # 0 THEN Strings.Copy(v.modname, spec);
+    Strings.Append(':', spec); Strings.Append(v.variant, spec)
+  END ;
+RETURN res END CheckVariants;
 
 BEGIN
   ResetSysModules;

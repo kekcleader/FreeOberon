@@ -121,6 +121,12 @@ windres resources.rc resources.o
   StrList.o Dir.o Graph.o Sound.o TermBox.o
 @IF ERRORLEVEL 1 GOTO ERR
 
+REM On Windows the variant TermBox:Graph is the same module as the default one
+@IF NOT EXIST ..\Data\bin\Variants\TermBox\Graph MD ..\Data\bin\Variants\TermBox\Graph
+@IF ERRORLEVEL 1 GOTO ERR
+@COPY /Y TermBox.o ..\Data\bin\Variants\TermBox\Graph\TermBox.o >NUL
+@IF ERRORLEVEL 1 GOTO ERR
+
 %CCFULL% -o ..\%PROG1%.exe resources.o ^
   Graph.c TermBox.c ^
   Config.c Func.c Debug.c ^

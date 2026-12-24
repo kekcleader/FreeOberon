@@ -88,7 +88,9 @@ END ParseArgs;
 
 PROCEDURE Do;
 VAR modules: Builder.Module;
-  mainFname, modname, exename, errFname, lang, outFname, s: ARRAY 256 OF CHAR;
+  mainFname, modname, exename, errFname, lang, outFname: ARRAY 256 OF CHAR;
+  variant: ARRAY 128 OF CHAR;
+  s: ARRAY 512 OF CHAR;
   errLine, errCol, res: INTEGER;
   foreign, ok: BOOLEAN;
 BEGIN ok := FALSE;
@@ -104,8 +106,14 @@ BEGIN ok := FALSE;
     IF res # 0 THEN
       FoStrings.MakeErrorStr(res, s);
       BuildErrorCallback(errFname, -1, -1, res, s)
-    ELSE ok := Builder.CompileAll(modules, exename, TRUE,
-        BuildErrorCallback, outFname)
+    ELSE res := Builder.CheckVariants(variant);
+      IF res # 0 THEN
+        FoStrings.MakeErrorStr(res, s);
+        Strings.Append(': ', s); Strings.Append(variant, s);
+        BuildErrorCallback('', -1, -1, res, s)
+      ELSE ok := Builder.CompileAll(modules, exename, TRUE,
+          BuildErrorCallback, outFname)
+      END
     END
   END;
   IF ~ok THEN Platform.ExitOS(1) END
