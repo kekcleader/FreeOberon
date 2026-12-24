@@ -54,7 +54,11 @@ BEGIN
   s := 'abcde'; Strings.Insert('XY', 1, s);
   Check((s[5] = 0X) & (s = 'aXYbc'), 'Strings.Insert: tail does not fit');
   t := 'abcdefgh'; Strings.Replace('XY', 3, t);
-  Check(t = 'abcXYfgh', 'Strings.Replace: in the middle')
+  Check(t = 'abcXYfgh', 'Strings.Replace: in the middle');
+  Strings.Extract('abcdefgh', 1, 5, s);
+  Check(s = 'bcdef', 'Strings.Extract: result fills the array');
+  s := 'old'; Strings.Extract('abcdefgh', -1, 2, s);
+  Check(s = 'ab', 'Strings.Extract: negative position')
 END TestStrings;
 
 (** Every character must survive encoding and decoding, in arrays without

@@ -97,6 +97,8 @@ END Replace;
 
 (** Extracts a substring `dst` with `n` characters from position `pos` in `src`
     (0 <= pos < Length(src)).
+     If pos < 0, the substring is taken from position 0.
+     If pos >= Length(src), dst is an empty string.
      If n > Length(src) - pos, dst is only the part of src from pos to
     Length(src) - 1.
      If the size of dst is not large enough to hold the result of the
@@ -104,23 +106,22 @@ END Replace;
     with a 0X.
 %RU Извлекает подстроку `dst` длиной `n` литер из позиции `pos` в `src`
     (0 <= pos < Length(src)).
+     Если pos < 0, подстрока берётся с позиции 0.
+     Если pos >= Length(src), то dst -- пустая строка.
      Если n > Length(src) - pos, то в dst помещается только часть src от pos
     до Length(src) - 1.
      Если длина dst недостаточна, чтобы вместить результат операции, он
     усекается так, чтобы dst всегда завершался литерой 0X. *)
 PROCEDURE Extract*(IN src: ARRAY OF CHAR; pos, n: INTEGER;
     VAR dst: ARRAY OF CHAR);
-VAR len, dstLen, i: INTEGER;
+VAR len, i: INTEGER;
 BEGIN len := Length(src);
-  IF pos < 0 THEN pos := 0 ELSIF pos >= len THEN dst[0] := 0X
-  ELSE i := 0; dstLen := LEN(dst) - 1;
-    IF n >= dstLen THEN n := dstLen - 1 END;
-    WHILE (pos + i <= len) & (src[pos + i] # 0X) & (i < n) DO
-      IF i < dstLen THEN dst[i] := src[pos + i] END;
-      INC(i)
-    END;
-    dst[i] := 0X
-  END
+  IF pos < 0 THEN pos := 0 END;
+  IF n > len - pos THEN n := len - pos END;
+  IF n > LEN(dst) - 1 THEN n := LEN(dst) - 1 END;
+  i := 0;
+  WHILE i < n DO dst[i] := src[pos + i]; INC(i) END;
+  dst[i] := 0X
 END Extract;
 
 (** Copies `src` to `dst`.
