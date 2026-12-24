@@ -409,6 +409,20 @@ BEGIN NEW(T); Texts.Open(T, ''); Texts.OpenWriter(W);
   Check(TextIs(T, s), 'Texts.Read: empty piece in a text')
 END TestTextsEmpty;
 
+(* A part of a text is put in the buffer of a writer, and the writer then
+   writes more *)
+PROCEDURE TestTextsWriterBuffer;
+VAR T: Texts.Text;
+  W: Texts.Writer;
+BEGIN NEW(T); Texts.Open(T, ''); Texts.OpenWriter(W);
+  Texts.WriteString(W, 'abcd'); Texts.Append(T, W.buf);
+  Texts.Save(T, 0, 2, W.buf); Texts.Write(W, 'x'); Texts.Append(T, W.buf);
+  Check(TextIs(T, 'abcdabx'), 'Texts.Write: after Texts.Save to its buffer');
+  Texts.Delete(T, 1, 3, W.buf); Texts.Write(W, 'y'); Texts.Append(T, W.buf);
+  Check(TextIs(T, 'adabxbcy'),
+    'Texts.Write: after Texts.Delete to its buffer')
+END TestTextsWriterBuffer;
+
 (** The lengths and the positions in a text are in bytes of UTF-8 *)
 PROCEDURE TestTexts;
 VAR T: Texts.Text;
@@ -457,7 +471,7 @@ BEGIN NEW(T); Texts.Open(T, ''); Texts.OpenWriter(W);
   Check((S.class = Texts.String) & (S.len = 3), 'Texts.Scan: length of string');
   Texts.Scan(S);
   Check((S.class = Texts.Char) & (S.c = '-'), 'Texts.Scan: minus at the end');
-  TestTextsEnd; TestTextsEmpty
+  TestTextsEnd; TestTextsEmpty; TestTextsWriterBuffer
 END TestTexts;
 
 PROCEDURE TestAllCharacters;

@@ -486,8 +486,12 @@ END SetColor;
 PROCEDURE Write*(VAR W: Writer; ch: CHAR);
 VAR p: Piece;
   pos, n: INTEGER;
-BEGIN
-  IF W.buf.last.col # W.col THEN
+BEGIN p := W.buf.last;
+  (* The last piece of the buffer is continued if it ends where the writer
+     writes. A piece put in the buffer by Save, Delete or Copy does not *)
+  IF (p.col # W.col) OR (p.f # Files.Base(W.rider)) OR
+     (p.off + p.len # Files.Pos(W.rider))
+  THEN
     NEW(p); p.f := Files.Base(W.rider);
     p.off := Files.Pos(W.rider); p.len := 0;
     p.col := W.col;
