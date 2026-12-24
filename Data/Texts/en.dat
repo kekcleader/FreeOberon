@@ -189,6 +189,7 @@
 265 "unsupported string operation"
 400 "file not found"
 401 "file contains wrong module name"
+402 "a [foreign] module cannot be built as a program"
 403 "cyclic import of modules"
 404 "variant is given for a module that the program does not import"
 405 "module has no such variant"
