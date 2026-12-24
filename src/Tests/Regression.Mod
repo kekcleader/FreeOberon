@@ -218,7 +218,10 @@ BEGIN
   Check(s = 'bcdef', 'Strings.Extract: result fills the array');
   s := 'old'; Strings.Extract('abcdefgh', -1, 2, s);
   Check(s = 'ab', 'Strings.Extract: negative position');
-  Check(Strings.Pos('bc', 'abc', -1) = 1, 'Strings.Pos: negative position')
+  Check(Strings.Pos('bc', 'abc', -1) = 1, 'Strings.Pos: negative position');
+  Check((Strings.Pos('', 'abc', 0) = 0) & (Strings.Pos('', 'abc', 2) = 2) &
+    (Strings.Pos('', 'abc', 3) = 3) & (Strings.Pos('', 'abc', 4) = -1) &
+    (Strings.Pos('', '', 0) = 0), 'Strings.Pos: empty pattern')
 END TestStrings;
 
 (** Every character must survive encoding and decoding, in arrays without
