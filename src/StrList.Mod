@@ -80,7 +80,11 @@ BEGIN NEW(first); first.next := NIL;
     p := next
   END;
 
-  IF first.next = NIL THEN last := NIL ELSE last := p END;
+  (* The last item is needed by Append *)
+  IF first.next = NIL THEN last := NIL
+  ELSE last := first.next;
+    WHILE last.next # NIL DO last := last.next END
+  END;
   L.first := first.next; L.last := last; L.cur := NIL; L.eol := FALSE
 END Sort;
 

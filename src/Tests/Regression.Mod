@@ -3,8 +3,8 @@ MODULE Regression;
     and Utf8.
     Prints every failed check. Exit code is 1 if there were any.
      Usage: fob Regression.Mod, then run the program *)
-IMPORT Args, Dir, Files, Int, Out, Platform, Random, Reals, Strings, SYSTEM,
-  Texts, Utf8;
+IMPORT Args, Dir, Files, Int, Out, Platform, Random, Reals, Strings, StrList,
+  SYSTEM, Texts, Utf8;
 
 TYPE SHORTCHAR = Utf8.SHORTCHAR;
 
@@ -234,6 +234,24 @@ BEGIN
   x := Reals.LongVal('1.5 '); Check(~Reals.Done, 'Reals.LongVal: space')
 END TestReals;
 
+PROCEDURE CompareStrings(a, b: ARRAY OF CHAR): INTEGER;
+VAR res: INTEGER;
+BEGIN
+  IF a < b THEN res := -1 ELSIF a > b THEN res := 1 ELSE res := 0 END
+RETURN res END CompareStrings;
+
+PROCEDURE TestStrList;
+VAR L: StrList.List;
+  s, all: ARRAY 16 OF CHAR;
+BEGIN L := StrList.New();
+  StrList.Append(L, 'b'); StrList.Append(L, 'c'); StrList.Append(L, 'a');
+  StrList.Sort(L, CompareStrings);
+  StrList.Append(L, 'd'); (* Terminated the program after Sort *)
+  all := ''; StrList.First(L, s);
+  WHILE ~L.eol DO Strings.Append(s, all); StrList.Next(L, s) END;
+  Check(all = 'abcd', 'StrList.Append: after StrList.Sort')
+END TestStrList;
+
 PROCEDURE TestStrings;
 VAR s: ARRAY 6 OF CHAR;
   t: ARRAY 10 OF CHAR;
@@ -380,7 +398,7 @@ END TestUtf8;
 
 BEGIN failed := 0;
   TestArgs; TestDir; TestFiles; TestInt; TestOut; TestRandom; TestReals;
-  TestStrings; TestTexts; TestUtf8;
+  TestStrings; TestStrList; TestTexts; TestUtf8;
   IF failed = 0 THEN Out.String('All checks passed'); Out.Ln
   ELSE Platform.ExitOS(1)
   END
