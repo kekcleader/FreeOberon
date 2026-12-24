@@ -1,8 +1,9 @@
 MODULE Regression;
-(** Checks for defects that were fixed in modules Files, Random and Utf8.
+(** Checks for defects that were fixed in modules Files, Random, Strings
+    and Utf8.
     Prints every failed check. Exit code is 1 if there were any.
      Usage: fob Regression.Mod, then run the program *)
-IMPORT Files, Out, Platform, Random, SYSTEM, Utf8;
+IMPORT Files, Out, Platform, Random, Strings, SYSTEM, Utf8;
 
 TYPE SHORTCHAR = Utf8.SHORTCHAR;
 
@@ -45,6 +46,13 @@ BEGIN
   Random.PutSeed(739806647); (* The next seed is the greatest one, 2^31 - 2 *)
   Check(Random.Uniform() < 1.0, 'Random.Uniform < 1')
 END TestRandom;
+
+PROCEDURE TestStrings;
+VAR s: ARRAY 6 OF CHAR;
+BEGIN
+  s := 'abcde'; Strings.Insert('XY', 1, s);
+  Check((s[5] = 0X) & (s = 'aXYbc'), 'Strings.Insert: tail does not fit')
+END TestStrings;
 
 (** Every character must survive encoding and decoding, in arrays without
     any spare space *)
@@ -107,7 +115,7 @@ BEGIN
 END TestUtf8;
 
 BEGIN failed := 0;
-  TestFiles; TestRandom; TestUtf8;
+  TestFiles; TestRandom; TestStrings; TestUtf8;
   IF failed = 0 THEN Out.String('All checks passed'); Out.Ln
   ELSE Platform.ExitOS(1)
   END

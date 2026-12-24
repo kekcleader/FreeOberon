@@ -63,7 +63,7 @@ BEGIN
     dst[j] := src[i];
     INC(i); INC(j)
   END;
-  IF j >= len THEN dst[len - 1] := 0X END
+  IF n1 + n2 >= len THEN dst[len - 1] := 0X END
 END Insert;
 
 (** Deletes `n` characters from `s` starting at position `pos`
