@@ -362,8 +362,8 @@ BEGIN ok := TRUE; success := FALSE;
         v := v.next
       END;
       Strings.Append(' --linker-libs', cmd);
-      p := list;
-      WHILE p.next # NIL DO
+      p := list; (* The main module is the last one, it is included *)
+      WHILE p # NIL DO
         IF p.libs[0] # 0X THEN
           Strings.Append(' ', cmd); AppendArgument(p.libs, cmd)
         END;
