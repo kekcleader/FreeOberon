@@ -52,8 +52,9 @@ BEGIN Done := TRUE; i := 0; j := 0; lim := LEN(out) - 1;
 END Decode;
 
 (** Converts at most `inLen` first characters of UTF-16 string `in` to a
-    UTF-8 string `out` and sets `outLen` to the number of parsed UTF-16
-    characters.
+    UTF-8 string `out` and sets `outLen` to the number of bytes put in `out`,
+    not counting the 0X at the end. If `inLen` < 0, the whole string is
+    converted.
      Done is set to TRUE on success and FALSE in case of an error *)
 PROCEDURE EncodeEx*(IN in: ARRAY OF CHAR; inLen: INTEGER;
     OUT out: ARRAY OF SHORTCHAR; OUT outLen: INTEGER);
