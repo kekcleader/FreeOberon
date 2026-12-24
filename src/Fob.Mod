@@ -50,6 +50,24 @@ BEGIN
   Out.String('error: '); Out.String(msg); Out.Ln
 END BuildErrorCallback;
 
+PROCEDURE IsIdentChar(c: CHAR): BOOLEAN;
+BEGIN
+RETURN ('A' <= c) & (c <= 'Z') OR ('a' <= c) & (c <= 'z') OR
+       ('0' <= c) & (c <= '9') OR (c = '_') END IsIdentChar;
+
+(** Returns TRUE if `s` has the form Module:Variant, where both parts are
+    identifiers. So C:\Dir\Prog.Mod and C:Prog.Mod are file names *)
+PROCEDURE IsVariant(s: ARRAY OF CHAR): BOOLEAN;
+VAR i, colon: INTEGER;
+BEGIN i := 0;
+  WHILE IsIdentChar(s[i]) DO INC(i) END;
+  colon := i;
+  IF s[i] = ':' THEN INC(i);
+    WHILE IsIdentChar(s[i]) DO INC(i) END
+  END ;
+RETURN (colon # 0) & (s[colon] = ':') & (i # colon + 1) & (s[i] = 0X)
+END IsVariant;
+
 PROCEDURE ParseArgs(VAR mainFname, lang, outFname: ARRAY OF CHAR);
 VAR i, count: INTEGER;
   s: ARRAY 4096 OF CHAR;
@@ -61,7 +79,7 @@ BEGIN i := 1; count := Args.Count(); lang := 'en'; outFname[0] := 0X;
     ELSIF s = '--debug' THEN Config.SetDebug(TRUE)
     ELSIF (s = '-o') OR (s = '--output') THEN
       IF i < count THEN INC(i); Args.Get(i, outFname) END
-    ELSIF Strings.Pos(':', s, 0) > 0 THEN Builder.AddVariant(s)
+    ELSIF IsVariant(s) THEN Builder.AddVariant(s)
     ELSE Strings.Copy(s, mainFname)
     END;
     INC(i)
