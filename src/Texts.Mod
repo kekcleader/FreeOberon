@@ -314,18 +314,84 @@ PROCEDURE OpenScanner*(VAR S: Scanner; T: Text; pos: INTEGER);
 BEGIN OpenReader(S, T, pos); S.line := 0; S.nextCh := ' '
 END OpenScanner;
 
-(* Floating point formats:
-   x = 1.m * 2^(e-127)   bit 0: sign, bits 1- 8: e, bits  9-31: m
-   x = 1.m * 2^(e-1023)  bit 0: sign, bits 1-11: e, bits 12-63: m *)
-
-PROCEDURE Ten(n: INTEGER): REAL;
-VAR t, p: REAL;
-BEGIN t := 1.0; p := 10.0; (* Compute 10^n *)
-  WHILE n > 0 DO
-    IF ODD(n) THEN t := p * t END;
-    p := p * p; n := n DIV 2
-  END
-RETURN t END Ten;
+(* Reads a number without its sign for Scan and sets S.class, S.i and S.x.
+   On entry ch is the first digit of the number, on exit it is the character
+   after the number. neg means that there was a minus before the number *)
+PROCEDURE ScanNumber(VAR S: Scanner; VAR ch: CHAR; neg: BOOLEAN);
+CONST minInt = -7FFFFFFFH - 1;
+  numLen = 1024; (* The length of a number is limited by this *)
+  expLen = 8; (* So many digits of an exponent are enough to see that
+                 the number is too large or is zero *)
+VAR num: ARRAY numLen OF CHAR; (* The number in the form that Reals reads *)
+  n: INTEGER; (* Number of characters in num *)
+  i, d, v: INTEGER;
+  x: REAL;
+  hex: BOOLEAN; (* There are letters among the digits *)
+  ok: BOOLEAN; (* The number is correct and fits in its type *)
+BEGIN n := 0; hex := FALSE; ok := TRUE;
+  WHILE ch = '0' DO Read(S, ch) END;
+  WHILE ('0' <= ch) & (ch <= '9') OR ('A' <= ch) & (ch <= 'F') DO
+    IF ch > '9' THEN hex := TRUE END;
+    (* Room is left for a point, an exponent and 0X *)
+    IF n < numLen - expLen - 4 THEN num[n] := ch; INC(n) ELSE ok := FALSE END;
+    Read(S, ch)
+  END;
+  IF n = 0 THEN num[0] := '0'; n := 1 END;
+  IF ch = 'H' THEN (* Hexadecimal integer *)
+    Read(S, ch); S.class := Int;
+    IF n > 8 THEN ok := FALSE END;
+    v := 0; i := 0;
+    WHILE ok & (i < n) DO
+      IF num[i] <= '9' THEN d := ORD(num[i]) - ORD('0')
+      ELSE d := ORD(num[i]) - ORD('A') + 10
+      END;
+      (* A number from 80000000H on is negative: 0FFFFFFFFH is -1 *)
+      IF (i = 7) & (v >= 8000000H) THEN DEC(v, 10000000H) END;
+      v := v * 10H + d; INC(i)
+    END;
+    IF neg & (v # minInt) THEN v := -v END;
+    S.i := v
+  ELSIF ch = '.' THEN (* Real number *)
+    S.class := Real; num[n] := '.'; INC(n); Read(S, ch);
+    WHILE ('0' <= ch) & (ch <= '9') DO
+      IF n < numLen - expLen - 3 THEN num[n] := ch; INC(n) END;
+      Read(S, ch)
+    END;
+    IF ch = 'E' THEN num[n] := 'E'; INC(n); Read(S, ch);
+      IF ch = '-' THEN num[n] := '-'; INC(n); Read(S, ch)
+      ELSIF ch = '+' THEN Read(S, ch)
+      END;
+      IF (ch < '0') OR (ch > '9') THEN ok := FALSE END;
+      WHILE ch = '0' DO Read(S, ch) END;
+      i := 0;
+      WHILE ('0' <= ch) & (ch <= '9') DO
+        IF i < expLen THEN num[n] := ch; INC(n); INC(i) END;
+        Read(S, ch)
+      END;
+      IF i = 0 THEN num[n] := '0'; INC(n) END
+    END;
+    num[n] := 0X;
+    IF hex THEN ok := FALSE END;
+    IF ok THEN x := Reals.Val(num); ok := Reals.Done;
+      IF neg THEN S.x := -x ELSE S.x := x END
+    END
+  ELSE (* Decimal integer *)
+    S.class := Int;
+    IF hex THEN ok := FALSE END;
+    (* The digits are added to a number that is not positive, because
+       the least integer has no positive counterpart *)
+    v := 0; i := 0;
+    WHILE ok & (i < n) DO d := ORD(num[i]) - ORD('0');
+      IF v >= (minInt + d + 9) DIV 10 THEN v := 10 * v - d ELSE ok := FALSE END;
+      INC(i)
+    END;
+    IF ~neg THEN
+      IF v = minInt THEN ok := FALSE ELSE v := -v END
+    END;
+    S.i := v
+  END;
+  IF ~ok THEN S.class := Inval END
+END ScanNumber;
 
 (** Scans the text attached to `S` and reads whatever is in the text. Stores
     the scanned value in `S`. S.class is set to one of the possbile constants
@@ -336,15 +402,24 @@ RETURN t END Ten;
     means end of text).
      The integer result is stored in S.i, real -- in S.x, character -- in S.c,
     string -- in S.s (the string) and S.len (the length of the string).
+     A number may have a minus before it. A decimal integer consists of
+    digits, a hexadecimal integer consists of digits and of letters from A
+    to F and has H after it; a hexadecimal integer from 80000000H to
+    0FFFFFFFFH is a negative number. A real number is digits, a point,
+    digits that may be absent, and an exponent that may be absent: E, a
+    sign that may be absent, and digits. The value of a real number is the
+    nearest value of type REAL.
+     A number that does not fit in its type is an invalid value (Inval), and
+    so is a number that is written in a wrong way, for example 1E5 (no
+    point) and 12AB (no H). The digits after the first thousand digits of
+    a real number are not taken into account.
      The line number in S.line is the line number of the next character that
     is always held in a S.nextCh.
      Call OpenScanner, then Scan, then check the value of S.class *)
 PROCEDURE Scan*(VAR S: Scanner);
-CONST maxExp = 38; maxM = 16777216; (* 2^24 *)
 VAR ch, quot: CHAR;
-  neg, negE, hex: BOOLEAN;
-  i, j, h, d, e, n, s: INTEGER;
-  x: REAL;
+  neg: BOOLEAN;
+  i: INTEGER;
 BEGIN ch := S.nextCh; i := 0;
   WHILE (ch # 0X) & (ch <= ' ') DO
     IF ch = LF THEN INC(S.line) END;
@@ -364,52 +439,13 @@ BEGIN ch := S.nextCh; i := 0;
       S.s[i] := ch; INC(i); Read(S, ch)
     END;
     S.s[i] := 0X; S.len := i + 1(*!FIXME why +1?*); Read(S, ch); S.class := String
-  ELSE hex := FALSE;
+  ELSE
     IF ch = '-' THEN neg := TRUE; Read(S, ch) ELSE neg := FALSE END;
-    IF ('0' <= ch) & (ch <= '9') THEN (* Number *)
-      n := ORD(ch) - ORD('0'); h := n; Read(S, ch);
-      WHILE ('0' <= ch) & (ch <= '9') OR ('A' <= ch) & (ch <= 'F') DO
-        IF ch <= '9' THEN d := ORD(ch) - ORD('0')
-        ELSE d := ORD(ch) + (10 - ORD('A')); hex := TRUE
-        END;
-        n := 10 * n + d; h := 10H * h + d; Read(S, ch)
-      END;
-      IF ch = 'H' THEN (* Hex integer *)
-        Read(S, ch); S.i := h; S.class := Int (*neg?*)
-      ELSIF ch = '.' THEN (* Real number *)
-        Read(S, ch); x := 0.0; e := 0; j := 0;
-        WHILE ('0' <= ch) & (ch <= '9') DO (* Fraction *)
-          h := 10 * n + ORD(ch) - ORD('0');
-          IF h < maxM THEN n := h; INC(j) END;
-          Read(S, ch)
-        END;
-        IF ch = 'E' THEN (* Scale factor *)
-          s := 0; Read(S, ch);
-          IF ch = '-' THEN negE := TRUE; Read(S, ch)
-          ELSE negE := FALSE;
-            IF ch = '+' THEN Read(S, ch) END
-          END;
-          WHILE ('0' <= ch) & (ch <= '9') DO
-            s := s * 10 + ORD(ch) - ORD('0'); Read(S, ch)
-          END;
-          IF negE THEN DEC(e, s) ELSE INC(e, s) END;
-        END;
-        x := FLT(n); DEC(e, j);
-        IF e < 0 THEN
-          IF e >= -maxExp THEN x := x / Ten(-e) ELSE x := 0.0 END
-        ELSIF e > 0 THEN
-          IF e <= maxExp THEN x := Ten(e) * x ELSE x := 0.0 END
-        END;
-        IF neg THEN S.x := -x ELSE S.x := x END;
-        IF hex THEN S.class := 0 ELSE S.class := Real END
-      ELSE (* Decimal integer *)
-        IF neg THEN S.i := -n ELSE S.i := n END;
-        IF hex THEN S.class := Inval ELSE S.class := Int END
-      END
-    ELSIF ch = 0X THEN
-      S.eot := TRUE; S.class := Inval
-    ELSE (* Special character *) S.class := Char;
-      IF neg THEN S.c := '-' ELSE S.c := ch; Read(S, ch) END
+    IF ('0' <= ch) & (ch <= '9') THEN ScanNumber(S, ch, neg)
+    ELSIF neg THEN S.class := Char; S.c := '-'
+    ELSIF ch = 0X THEN S.eot := TRUE; S.class := Inval
+    ELSE (* Special character *)
+      S.class := Char; S.c := ch; Read(S, ch)
     END
   END;
   S.nextCh := ch

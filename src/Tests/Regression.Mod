@@ -220,6 +220,7 @@ VAR T: Texts.Text;
   r: Files.Rider;
   W: Texts.Writer;
   R: Texts.Reader;
+  S: Texts.Scanner;
   s: ARRAY 16 OF CHAR;
   i: INTEGER;
 BEGIN NEW(T); Texts.Open(T, ''); Texts.OpenWriter(W);
@@ -238,7 +239,25 @@ BEGIN NEW(T); Texts.Open(T, ''); Texts.OpenWriter(W);
   NEW(T); Texts.Open(T, '');
   Texts.WriteInt(W, -2147483647 - 1, 0); Texts.Append(T, W.buf);
   Texts.OpenReader(R, T, 0); Texts.Read(R, s[0]);
-  Check((s[0] = '-') & (T.len = 11), 'Texts.WriteInt: the least integer')
+  Check((s[0] = '-') & (T.len = 11), 'Texts.WriteInt: the least integer');
+  NEW(T); Texts.Open(T, '');
+  Texts.WriteString(W, '4294967297 -2147483648 876199.486518 3.5E-9 -0FFH 1.0E39 -');
+  Texts.Append(T, W.buf); Texts.OpenScanner(S, T, 0);
+  Texts.Scan(S); Check(S.class = Texts.Inval, 'Texts.Scan: too large integer');
+  Texts.Scan(S);
+  Check((S.class = Texts.Int) & (S.i = -2147483647 - 1),
+    'Texts.Scan: the least integer');
+  Texts.Scan(S);
+  Check((S.class = Texts.Real) & (S.x = Reals.Val('876199.486518')),
+    'Texts.Scan: the nearest real number');
+  Texts.Scan(S);
+  Check((S.class = Texts.Real) & (S.x = Reals.Val('3.5E-9')),
+    'Texts.Scan: real number with an exponent');
+  Texts.Scan(S);
+  Check((S.class = Texts.Int) & (S.i = -255), 'Texts.Scan: negative hex');
+  Texts.Scan(S); Check(S.class = Texts.Inval, 'Texts.Scan: too large real');
+  Texts.Scan(S);
+  Check((S.class = Texts.Char) & (S.c = '-'), 'Texts.Scan: minus at the end')
 END TestTexts;
 
 PROCEDURE TestAllCharacters;
