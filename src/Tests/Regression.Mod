@@ -3,7 +3,7 @@ MODULE Regression;
     and Utf8.
     Prints every failed check. Exit code is 1 if there were any.
      Usage: fob Regression.Mod, then run the program *)
-IMPORT Files, Int, Out, Platform, Random, Strings, SYSTEM, Texts, Utf8;
+IMPORT Files, Int, Out, Platform, Random, Reals, Strings, SYSTEM, Texts, Utf8;
 
 TYPE SHORTCHAR = Utf8.SHORTCHAR;
 
@@ -131,6 +131,27 @@ BEGIN
   Check(Random.Uniform() < 1.0, 'Random.Uniform < 1')
 END TestRandom;
 
+PROCEDURE TestReals;
+VAR s: ARRAY 64 OF CHAR;
+  x: Reals.LONGREAL;
+BEGIN
+  Reals.StrFix(1.0E10, 0, 2, s);
+  Check(s = '10000000000.00', 'Reals.StrFix: number above 1E9');
+  Reals.StrFix(0.09, 0, 1, s);
+  Check(s = '0.1', 'Reals.StrFix: 0.09 with one digit');
+  Reals.StrFix(0.5, 0, 0, s);
+  Check(s = '1', 'Reals.StrFix: half is rounded away from zero');
+  Reals.StrFix(-0.001, 0, 2, s);
+  Check(s = '0.00', 'Reals.StrFix: zero without a minus');
+  x := Reals.LongVal('0.3'); Reals.LongStr(x, 23, s);
+  Check(s = '2.9999999999999999D-001', 'Reals.LongVal: the nearest number');
+  x := Reals.LongVal('1E5'); Check(Reals.Done, 'Reals.LongVal: no point');
+  Reals.LongStrFix(x, 0, 0, s); Check(s = '100000', 'Reals.LongVal: 1E5');
+  x := Reals.LongVal('abc'); Check(~Reals.Done, 'Reals.LongVal: not a number');
+  Reals.LongStrFix(x, 0, 0, s); Check(s = '0', 'Reals.LongVal: 0 on failure');
+  x := Reals.LongVal('1.5 '); Check(~Reals.Done, 'Reals.LongVal: space')
+END TestReals;
+
 PROCEDURE TestStrings;
 VAR s: ARRAY 6 OF CHAR;
   t: ARRAY 10 OF CHAR;
@@ -235,7 +256,7 @@ BEGIN
 END TestUtf8;
 
 BEGIN failed := 0;
-  TestFiles; TestInt; TestRandom; TestStrings; TestTexts; TestUtf8;
+  TestFiles; TestInt; TestRandom; TestReals; TestStrings; TestTexts; TestUtf8;
   IF failed = 0 THEN Out.String('All checks passed'); Out.Ln
   ELSE Platform.ExitOS(1)
   END

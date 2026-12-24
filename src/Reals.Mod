@@ -1,7 +1,42 @@
 MODULE Reals;
-(** Module for REAL and LONGREAL conversion from and to a string
-%RU Модуль для преобразования REAL и LONGREAL из строки и в строку *)
+(** Module for REAL and LONGREAL conversion from and to a string.
+     The conversions are exact. A number is written as its exact value
+    rounded to the wanted number of digits, where a half is rounded away
+    from zero. A string gives the number that is the nearest to the value
+    written in the string.
+%RU Модуль для преобразования REAL и LONGREAL из строки и в строку.
+     Преобразования точны. Число записывается как его точное значение,
+    округлённое до нужного количества цифр, причём половина округляется
+    в сторону от нуля. Строка даёт число, ближайшее к значению, которое
+    в ней записано. *)
 IMPORT SYSTEM;
+
+CONST
+  (* A long number consists of digits in this base *)
+  base = 1000000000;
+  baseDigits = 9; (* Number of decimal digits in a digit of a long number *)
+
+  (* The greatest number of decimal digits that are kept.
+      The exact value of a LONGREAL has at most 767 significant digits, and
+     the same number of digits of a string is enough to tell which LONGREAL
+     is the nearest to the value written in it *)
+  maxDigits = 800;
+
+  (* A string with a value below 10^minPower gives zero, and a string with
+     a value of 10^maxPower or above gives infinity. The least positive
+     LONGREAL is about 4.9E-324 and the greatest one is about 1.8E308 *)
+  minPower = -345;
+  maxPower = 310;
+
+  (* Number of digits of a long number. The longest number appears in LongVal,
+     it has maxDigits + 1 - minPower decimal digits after the decimal point,
+     up to 8 digits that make this number a multiple of baseDigits, and up
+     to 3 digits of a long number before the decimal point *)
+  maxLen = (maxDigits + 1 - minPower + 8) DIV baseDigits + 3;
+
+  two29 = 20000000H; (* 2^29 *)
+  two52 = 10000000000000L; (* 2^52 *)
+  five13 = 1220703125; (* 5^13, the greatest power of 5 in INTEGER *)
 
 TYPE
   SHORTINT = SYSTEM.INT16;
@@ -13,375 +48,476 @@ TYPE
   LONGREAL* = SYSTEM.REAL64; (** 64-bit long real number
 %RU                              64-битное длинное вещественное число *)
 
+  (* Long number, a natural number of any length *)
+  Long = RECORD
+    len: INTEGER; (* Number of digits in use, 0 for the number zero *)
+    (* Digits in base `base`, the least significant one is the first.
+       If len > 0, then d[len - 1] # 0 *)
+    d: ARRAY maxLen OF INTEGER
+  END;
+
+  (* Decimal digits of a number, the most significant one is the first *)
+  Digits = ARRAY maxDigits + 1 OF CHAR;
+
 VAR Done-: BOOLEAN; (** Indicates the success of the last procedure call
 %RU                     Означает успешность последнего вызова процедуры *)
 
-PROCEDURE Ten(e: INTEGER): LONGREAL;
-VAR r, power: LONGREAL;
-BEGIN r := 1.0E0; power := 1.0E1;
-  WHILE e > 0 DO
-    IF ODD(e) THEN r := r*power END;
-    power := power*power; e := SHORT(e DIV 2)
+(* Long numbers *)
+
+(* Multiplies a by k, 0 < k < 2^31 *)
+PROCEDURE Mul(VAR a: Long; k: INTEGER);
+VAR i: INTEGER;
+  x: HUGEINT;
+BEGIN x := 0; i := 0;
+  WHILE i < a.len DO x := LONG(a.d[i]) * k + x;
+    a.d[i] := SHORT(x MOD base); x := x DIV base; INC(i)
   END;
-  RETURN r
-END Ten;
+  WHILE x # 0 DO
+    a.d[a.len] := SHORT(x MOD base); x := x DIV base; INC(a.len)
+  END
+END Mul;
 
-(** Returns a long real number converted from string `s`
-%RU Возвращает длинное вещественное число, преобразованное из строки `s` *)
-PROCEDURE LongVal*(IN s: ARRAY OF CHAR): LONGREAL;
-VAR p, e: INTEGER; y, g: LONGREAL; neg, negE: BOOLEAN;
-BEGIN Done := FALSE;
-  p := 0;
-  WHILE (s[p] # 0X) & (s[p] <= ' ') DO INC(p) END;
-  IF s[p] = '-' THEN neg := TRUE; INC(p) ELSE neg := FALSE END;
+(* Divides a by k, 0 < k <= 2^29. Sets rest to TRUE if there is a remainder *)
+PROCEDURE Div(VAR a: Long; k: INTEGER; VAR rest: BOOLEAN);
+VAR i: INTEGER;
+  x: HUGEINT;
+BEGIN x := 0; i := a.len;
+  WHILE i > 0 DO DEC(i); x := x * base + a.d[i];
+    a.d[i] := SHORT(x DIV k); x := x MOD k
+  END;
+  IF x # 0 THEN rest := TRUE END;
+  WHILE (a.len > 0) & (a.d[a.len - 1] = 0) DO DEC(a.len) END
+END Div;
 
-  IF ('0' <= s[p]) & (s[p] <= '9') THEN
-    y := 0;
-    REPEAT y := y * 10 + (ORD(s[p]) - ORD('0')); INC(p)
-    UNTIL ~(('0' <= s[p]) & (s[p] <= '9'));
+(* Returns 2^n, 0 <= n <= 62 *)
+PROCEDURE Power2(n: INTEGER): HUGEINT;
+VAR x: HUGEINT;
+BEGIN x := 1; WHILE n > 0 DO x := x * 2; DEC(n) END;
+  RETURN x
+END Power2;
 
-    IF s[p] = '.' THEN
-      INC(p); g := 1;
-      WHILE ('0' <= s[p]) & (s[p] <= '9') DO
-        g := g * 0.1; y := y + g * (ORD(s[p]) - ORD('0'));
-        INC(p)
+(* From a string to a number *)
+
+(* Returns TRUE if s[i] is a decimal digit *)
+PROCEDURE IsDigit(IN s: ARRAY OF CHAR; i: INTEGER): BOOLEAN;
+BEGIN RETURN (i < LEN(s)) & ('0' <= s[i]) & (s[i] <= '9')
+END IsDigit;
+
+(* Reads the number written in s.
+    Its value is the integer with decimal digits d[0], ..., d[nd - 1]
+   multiplied by 10^power. If nd # 0, then d[0] # '0'. If nd = 0, the value
+   is zero. neg is TRUE if there is a minus.
+    Returns FALSE if s is not a number *)
+PROCEDURE Scan(IN s: ARRAY OF CHAR; VAR neg: BOOLEAN; VAR d: Digits;
+  VAR nd, power: INTEGER): BOOLEAN;
+VAR i, e: INTEGER;
+  ok, negE: BOOLEAN;
+  rest: BOOLEAN; (* A digit that is not '0' was not put in d *)
+BEGIN i := 0; nd := 0; power := 0; rest := FALSE;
+  neg := s[0] = '-'; IF neg THEN i := 1 END;
+  ok := IsDigit(s, i);
+  WHILE IsDigit(s, i) DO
+    IF (nd # 0) OR (s[i] # '0') THEN
+      IF nd < maxDigits THEN d[nd] := s[i]; INC(nd)
+      ELSE INC(power); rest := rest OR (s[i] # '0')
+      END
+    END;
+    INC(i)
+  END;
+  IF ok & (i < LEN(s)) & (s[i] = '.') THEN INC(i);
+    WHILE IsDigit(s, i) DO
+      IF (nd = 0) & (s[i] = '0') THEN DEC(power)
+      ELSIF nd < maxDigits THEN d[nd] := s[i]; INC(nd); DEC(power)
+      ELSE rest := rest OR (s[i] # '0')
       END;
-
-      IF (s[p] = 'D') OR (s[p] = 'E') THEN
-        INC(p); e := 0;
-        IF s[p] = '-' THEN negE := TRUE; INC(p)
-        ELSE negE := FALSE;
-          IF s[p] = '+' THEN INC(p) END
-        END;
-        IF ('0' <= s[p]) & (s[p] <= '9') THEN
-          WHILE ('0' <= s[p]) & (s[p] <= '9') DO
-            e := e * 10 + ORD(s[p]) - ORD('0');
-            INC(p)
-          END;
-          IF negE THEN y := y / Ten(e) ELSE y := y * Ten(e) END;
-        END
-      END;
-      IF neg THEN y := -y END;
-      Done := TRUE
+      INC(i)
     END
-  END ;
-RETURN y END LongVal;
+  END;
+  IF ok & (i < LEN(s)) & ((s[i] = 'E') OR (s[i] = 'e') OR (s[i] = 'D')) THEN
+    INC(i); negE := FALSE;
+    IF (i < LEN(s)) & (s[i] = '-') THEN negE := TRUE; INC(i)
+    ELSIF (i < LEN(s)) & (s[i] = '+') THEN INC(i)
+    END;
+    ok := IsDigit(s, i); e := 0;
+    WHILE IsDigit(s, i) DO
+      (* A greater e changes nothing and would not fit in INTEGER *)
+      IF e < 100000 THEN e := e * 10 + ORD(s[i]) - ORD('0') END;
+      INC(i)
+    END;
+    IF negE THEN DEC(power, e) ELSE INC(power, e) END
+  END;
+  IF rest THEN (* Stands for all digits that were not put in d *)
+    d[nd] := '1'; INC(nd); DEC(power)
+  END;
+  RETURN ok & ((i = LEN(s)) OR (s[i] = 0X))
+END Scan;
 
-(** Returns a real number converted from string `s`
-%RU Возвращает вещественное число, преобразованное из строки `s` *)
+(* Reads the number written in s and rounds it to the nearest number that
+   has `bits` binary digits. Half of the last digit is rounded so that
+   the last digit is even.
+    If m >= 2^(bits - 1), the number is m * 2^(e - bits + 1), and
+   minE <= e <= maxE. Otherwise e = minE, and the number is
+   m * 2^(minE - bits + 1), it is zero or a number with less digits that
+   is too close to zero to have all `bits` digits.
+    If the number is too large, sets Done to FALSE, m to 2^(bits - 1) and e
+   to maxE + 1. If s is not a number, sets Done to FALSE and m to 0 *)
+PROCEDURE Parse(IN s: ARRAY OF CHAR; bits, minE, maxE: INTEGER;
+  VAR neg: BOOLEAN; VAR m: HUGEINT; VAR e: INTEGER);
+VAR d: Digits;
+  a: Long;
+  nd, power, total, from, i, j, v, c, drop: INTEGER;
+  point: INTEGER; (* Number of digits of `a` after the decimal point *)
+  shift: INTEGER; (* The number is a * 2^shift *)
+  int: HUGEINT; (* Integer part of `a` *)
+  intBits: INTEGER; (* Number of binary digits of `int` *)
+  unit, x: HUGEINT;
+  rest: BOOLEAN; (* The number is greater than what is used for it *)
+BEGIN m := 0; e := minE; Done := Scan(s, neg, d, nd, power);
+  IF ~Done THEN neg := FALSE
+  ELSIF nd = 0 THEN (* Zero *)
+  ELSIF nd + power > maxPower THEN
+    m := Power2(bits - 1); e := maxE + 1; Done := FALSE
+  ELSIF nd + power >= minPower THEN
+    (* Decimal digits d and then `total - nd` zeros are put in `a` so that
+       the decimal point is between two digits of `a` *)
+    IF power >= 0 THEN total := nd + power; point := 0
+    ELSE total := nd + (baseDigits - 1) - (-power - 1) MOD baseDigits;
+      point := (total - nd - power) DIV baseDigits
+    END;
+    a.len := 0; j := total;
+    WHILE j > 0 DO from := j - baseDigits; IF from < 0 THEN from := 0 END;
+      v := 0; i := from;
+      WHILE i < j DO v := v * 10;
+        IF i < nd THEN INC(v, ORD(d[i]) - ORD('0')) END;
+        INC(i)
+      END;
+      a.d[a.len] := v; INC(a.len); j := from
+    END;
+
+    (* `a` is multiplied or divided by powers of 2 until its integer part
+       has 54 binary digits. Then the digits of the wanted number and one
+       more digit are there *)
+    shift := 0; rest := FALSE;
+    REPEAT
+      IF a.len - point > 3 THEN c := -29 (* int >= 10^27 > 2^89 *)
+      ELSIF a.len - point = 3 THEN c := -6 (* int >= 10^18 > 2^59 *)
+      ELSE int := 0;
+        IF a.len - point = 2 THEN int := LONG(a.d[point + 1]) * base END;
+        IF a.len - point >= 1 THEN int := int + a.d[point] END;
+        intBits := 0; x := int;
+        WHILE x # 0 DO x := x DIV 2; INC(intBits) END;
+        c := 54 - intBits; IF c > 29 THEN c := 29 END
+      END;
+      IF c > 0 THEN Mul(a, ASH(1, c))
+      ELSIF c < 0 THEN Div(a, ASH(1, -c), rest)
+      END;
+      DEC(shift, c)
+    UNTIL c = 0;
+    i := 0;
+    WHILE (i < point) & (i < a.len) DO
+      IF a.d[i] # 0 THEN rest := TRUE END;
+      INC(i)
+    END;
+
+    (* The number is in the range from int * 2^shift to (int + 1) * 2^shift
+       and is equal to the former if rest is FALSE. Now `drop` last digits
+       of int are rounded off *)
+    e := 53 + shift; drop := 54 - bits;
+    IF e < minE THEN INC(drop, minE - e); e := minE END;
+    IF drop <= 62 THEN unit := Power2(drop); m := int DIV unit;
+      x := int MOD unit * 2;
+      IF (x > unit) OR (x = unit) & (rest OR ODD(m)) THEN INC(m) END
+    END;
+    IF m = Power2(bits) THEN m := m DIV 2; INC(e) END;
+    IF e > maxE THEN m := Power2(bits - 1); e := maxE + 1; Done := FALSE END
+  END
+END Parse;
+
+(** Returns a long real number converted from string `s`.
+     Format: ["-"] digit {digit} ["." {digit}] [("E" | "e" | "D") ["+" | "-"]
+    digit {digit}]. The whole string must be a number in this format.
+     The result is the long real number that is the nearest to the value
+    written in the string. If two numbers are equally near, it is the one
+    with the even last binary digit.
+     Sets `Done` to FALSE and returns 0 if `s` is not a number. Sets `Done` to
+    FALSE and returns infinity if the value is too large for a long real
+    number. Sets `Done` to TRUE otherwise.
+%RU Возвращает длинное вещественное число, преобразованное из строки `s`.
+     Формат: ["-"] цифра {цифра} ["." {цифра}] [("E" | "e" | "D") ["+" | "-"]
+    цифра {цифра}]. Вся строка должна быть числом в этом формате.
+     Результат -- длинное вещественное число, ближайшее к значению,
+    записанному в строке. Если два числа одинаково близки, берётся то,
+    у которого последняя двоичная цифра чётная.
+     Присваивает `Done` значение FALSE и возвращает 0, если `s` не является
+    числом. Присваивает `Done` значение FALSE и возвращает бесконечность,
+    если значение слишком велико для длинного вещественного числа. Иначе
+    присваивает `Done` значение TRUE. *)
+PROCEDURE LongVal*(IN s: ARRAY OF CHAR): LONGREAL;
+VAR neg: BOOLEAN;
+  m: HUGEINT;
+  e: INTEGER;
+  x: LONGREAL;
+BEGIN Parse(s, 53, -1022, 1023, neg, m, e);
+  IF m >= two52 THEN m := m - two52 + LONG(e + 1023) * two52 END;
+  x := SYSTEM.VAL(LONGREAL, m);
+  IF neg THEN x := -x END;
+  RETURN x
+END LongVal;
+
+(** Returns a real number converted from string `s`.
+     See `LongVal` for the format and for the meaning of `Done`. The value
+    written in the string is rounded once, to the nearest real number.
+%RU Возвращает вещественное число, преобразованное из строки `s`.
+     Формат и смысл `Done` описаны у `LongVal`. Значение, записанное
+    в строке, округляется один раз, до ближайшего вещественного числа. *)
 PROCEDURE Val*(IN s: ARRAY OF CHAR): REAL;
-VAR y: LONGREAL;
-BEGIN
-  RETURN SHORT(LongVal(s))
+CONST two23 = 800000H; (* 2^23 *)
+VAR neg: BOOLEAN;
+  m: HUGEINT;
+  e, i: INTEGER;
+  x: REAL;
+BEGIN Parse(s, 24, -126, 127, neg, m, e); i := SHORT(m);
+  IF i >= two23 THEN i := i - two23 + (e + 127) * two23 END;
+  x := SYSTEM.VAL(REAL, i);
+  IF neg THEN x := -x END;
+  RETURN x
 END Val;
 
-PROCEDURE digit(n: HUGEINT; VAR s: ARRAY OF CHAR; VAR i: INTEGER);
-BEGIN
-  DEC(i); s[i] := SHORT(CHR(n MOD 10 + 48));
-END digit;
+(* From a number to a string *)
 
-PROCEDURE Length(IN s: ARRAY OF CHAR): INTEGER;
-VAR n: INTEGER;
-BEGIN n := 0; WHILE (n < LEN(s)) & (s[n] # 0X) DO INC(n) END; RETURN n
-END Length;
-
-PROCEDURE prepend(IN t: ARRAY OF CHAR; VAR s: ARRAY OF CHAR; VAR i: INTEGER);
-  VAR j: INTEGER; l: INTEGER;
-BEGIN
-  l := Length(t); IF l > i THEN l := i END;
-  DEC(i, SHORT(l)); j := 0;
-  WHILE j < l DO s[i+j] := t[j]; INC(j) END
-END prepend;
-
-PROCEDURE -Entier64(x: LONGREAL): HUGEINT '(LONGINT)(x)';
-
-PROCEDURE RealP(x: LONGREAL; n: INTEGER; long: BOOLEAN; VAR s: ARRAY OF CHAR);
-(** Writes the long real number x to the end of the output
-    stream using an exponential form. If the textual representation of x
-    requires m characters (including a three-digit signed exponent), x is right
-    adjusted in a field of Max(n, m) characters padded with blanks at the left
-    end. A plus sign of the mantissa is not written.  LONGREAL is 1/sign,
-    11/exponent, 52/significand *)
-VAR
-  e:   SHORTINT; (* Exponent field *)
-  f:   HUGEINT;  (* Fraction field *)
-  z:   ARRAY 30 OF CHAR; (* Buffer built backwards *)
-  i:   INTEGER;  (* Index into z *)
-  el:  INTEGER;  (* Exponent length *)
-  x0:  LONGREAL;
-  nn:  BOOLEAN;  (* Number negative *)
-  en:  BOOLEAN;  (* Exponent negative *)
-  m:   HUGEINT;  (* Mantissa digits *)
-  d:   INTEGER;  (* Significant digit count to display *)
-  dr:  INTEGER;  (* Number of insignificant digits that can be dropped *)
-  si:  INTEGER;  (* Runner pointing to s *)
-
-  PROCEDURE OutC(ch: CHAR);
-  BEGIN IF si < LEN(s) - 1 THEN s[si] := ch; INC(si) ELSE Done := FALSE END
-  END OutC;
-
-BEGIN si := 0; Done := TRUE;
-  e  := SYSTEM.VAL(SHORTINT, (SYSTEM.VAL(HUGEINT, x) DIV 10000000000000L) MOD 800H);
-  f  := SYSTEM.VAL(HUGEINT, x) MOD 10000000000000L;
-  nn := (SYSTEM.VAL(HUGEINT, x) < 0) & ~((e = 7FFH) & (f # 0)); (* Ignore sign on NaN *)
-  IF nn THEN DEC(n) END;
-
-  i := LEN(z);
-  IF e = 7FFH THEN (* NaN / Infinity *)
-    IF f = 0 THEN prepend('Infinity', z, i) ELSE prepend('NaN', z, i) END
-  ELSE
-    (* Calculate number of significant digits caller has proposed space for, and
-       number of digits to generate. *)
-    IF long THEN
-      el := 3;
-      dr := SHORT(n-6);             (* Leave room for dp and '+D000' *)
-      IF dr > 17 THEN dr := 17 END; (* Limit to max useful significant digits *)
-      d := dr;                      (* Number of digits to generate *)
-      IF d < 15 THEN d := 15 END    (* Generate enough digits to do trailing zero suppression *)
-    ELSE
-      el := 2;
-      dr := SHORT(n-5);             (* Leave room for dp and '+E00' *)
-      IF dr > 9 THEN dr := 9 END;   (* Limit to max useful significant digits *)
-      d := dr;                      (* Number of digits to generate *)
-      IF d < 6 THEN d := 6 END      (* Generate enough digits to do trailing zero suppression *)
-    END;
-
-    IF e = 0 THEN
-      WHILE el > 0 DO DEC(i); z[i] := '0'; DEC(el) END;
-      DEC(i); z[i] := '+';
-      m := 0;
-    ELSE
-      IF nn THEN x := -x END;
-
-      (* Scale e to be an exponent of 10 rather than 2 *)
-      e := SHORT(SHORT(LONG(e - 1023) * 77 DIV 256));
-      IF e >= 0 THEN x := x / Ten(e) ELSE x := Ten(SHORT(-e)) * x END;
-      IF x >= 10.0E0 THEN x := 0.1E0 * x; INC(e) END;
-
-      (* Scale x to enough significant digits to reliably test for trailing
-         zeroes or to the amount of space available, if greater. *)
-      x0 := Ten(SHORT(d - 1));
-      x  := x0 * x;
-      x  := x + 0.5E0; (* Do not combine with previous line as doing so
-                          introduces a least significant bit difference
-                          between 32 bit and 64 bit builds. *)
-      IF x >= 10.0E0 * x0 THEN x := 0.1E0 * x; INC(e) END;
-
-      (* Generate the exponent digits *)
-      IF e < 0 THEN en := TRUE; e := SHORT(-e) ELSE en := FALSE END;
-      WHILE el > 0 DO digit(e, z, i); e := SHORT(e DIV 10); DEC(el) END;
-      DEC(i); IF en THEN z[i] := '-' ELSE z[i] := '+' END;
-
-      m := Entier64(x)
-    END;
-
-    DEC(i); IF long THEN z[i] := 'D' ELSE z[i] := 'E' END;
-
-    (* Drop trailing zeroes where caller proposes to use less space *)
-    IF dr < 2 THEN dr := 2 END;
-    WHILE (d > dr) & (m MOD 10 = 0) DO m := m DIV 10; DEC(d) END;
-
-    (* Render significant digits *)
-    WHILE d > 1 DO digit(m, z, i); m := m DIV 10; DEC(d) END;
-    DEC(i); z[i] := '.';
-    digit(m, z, i);
+(* Puts in d the decimal digits of the exact value of x, x > 0.
+    The value is 0.d[0]d[1]...d[nd - 1] * 10^point. The first digit and
+   the last digit are not '0' *)
+PROCEDURE GetDigits(x: LONGREAL; VAR d: Digits; VAR nd, point: INTEGER);
+VAR a: Long;
+  m: HUGEINT;
+  e, i, v, unit: INTEGER;
+BEGIN m := SYSTEM.VAL(HUGEINT, x); (* x = m * 2^e *)
+  e := SHORT(m DIV two52); m := m MOD two52;
+  IF e = 0 THEN e := -1074 ELSE m := m + two52; DEC(e, 1075) END;
+  WHILE (e < 0) & ~ODD(m) DO m := m DIV 2; INC(e) END;
+  a.d[0] := SHORT(m MOD base); a.d[1] := SHORT(m DIV base);
+  IF a.d[1] # 0 THEN a.len := 2 ELSE a.len := 1 END;
+  IF e >= 0 THEN point := 0;
+    WHILE e >= 29 DO Mul(a, two29); DEC(e, 29) END;
+    Mul(a, ASH(1, e))
+  ELSE point := e; (* m * 2^e = m * 5^(-e) / 10^(-e) *)
+    WHILE e <= -13 DO Mul(a, five13); INC(e, 13) END;
+    v := 1; WHILE e < 0 DO v := v * 5; INC(e) END;
+    Mul(a, v)
   END;
+  nd := 0; i := a.len - 1; v := a.d[i];
+  unit := base DIV 10; WHILE unit > v DO unit := unit DIV 10 END;
+  REPEAT
+    WHILE unit # 0 DO d[nd] := CHR(ORD('0') + v DIV unit MOD 10); INC(nd);
+      unit := unit DIV 10
+    END;
+    DEC(i); IF i >= 0 THEN v := a.d[i]; unit := base DIV 10 END
+  UNTIL i < 0;
+  INC(point, nd);
+  WHILE d[nd - 1] = '0' DO DEC(nd) END
+END GetDigits;
 
-  (* Generate leading padding *)
-  DEC(n, SHORT(LEN(z)-i)); WHILE n > 0 DO OutC(' '); DEC(n) END;
+(* Rounds the number given by its decimal digits to the first `keep` digits.
+   See GetDigits for the meaning of d, nd and point. A half is rounded up.
+   nd = 0 means that the number became zero *)
+PROCEDURE Round(VAR d: Digits; VAR nd, point: INTEGER; keep: INTEGER);
+VAR i: INTEGER;
+BEGIN
+  IF keep < 0 THEN nd := 0
+  ELSIF keep < nd THEN
+    IF d[keep] >= '5' THEN i := keep - 1;
+      WHILE (i >= 0) & (d[i] = '9') DO DEC(i) END;
+      IF i >= 0 THEN d[i] := CHR(ORD(d[i]) + 1); nd := i + 1
+      ELSE d[0] := '1'; nd := 1; INC(point)
+      END
+    ELSE nd := keep;
+      WHILE (nd > 0) & (d[nd - 1] = '0') DO DEC(nd) END
+    END
+  END
+END Round;
 
-  (* Render prepared number from right end of buffer z *)
-  IF nn THEN OutC('-') END;
-  WHILE i < LEN(z) DO OutC(z[i]); INC(i) END;
-  s[si] := 0X
-END RealP;
+(* Appends c to the string in s of length i. Sets Done to FALSE if there
+   is no room *)
+PROCEDURE Put(c: CHAR; VAR s: ARRAY OF CHAR; VAR i: INTEGER);
+BEGIN
+  IF i < LEN(s) - 1 THEN s[i] := c; INC(i) ELSE Done := FALSE END
+END Put;
 
-(** Converts real number `x` to string `s`.
-     `n` is the minimum number of charactes (`s` is prepended with spaces).
-%RU Преобразует вещественное число `x` в строку `s`.
-     `n` -- минимальное количество литер (`s` дополняется пробелами слева). *)
+(* Appends n characters c *)
+PROCEDURE PutN(c: CHAR; n: INTEGER; VAR s: ARRAY OF CHAR; VAR i: INTEGER);
+BEGIN WHILE (n > 0) & Done DO Put(c, s, i); DEC(n) END
+END PutN;
+
+(* Appends digits d[from], ..., d[from + n - 1]. The digits that are not
+   in d are '0' *)
+PROCEDURE PutDigits(IN d: Digits; nd, from, n: INTEGER;
+  VAR s: ARRAY OF CHAR; VAR i: INTEGER);
+BEGIN
+  WHILE (n > 0) & Done DO
+    IF (0 <= from) & (from < nd) THEN Put(d[from], s, i)
+    ELSE Put('0', s, i)
+    END;
+    INC(from); DEC(n)
+  END
+END PutDigits;
+
+(* If x is not a number or is infinity, puts its name in s in a field of
+   n characters and returns TRUE *)
+PROCEDURE Special(x: LONGREAL; n: INTEGER; VAR s: ARRAY OF CHAR): BOOLEAN;
+VAR m: HUGEINT;
+  i: INTEGER;
+  special: BOOLEAN;
+BEGIN m := SYSTEM.VAL(HUGEINT, x);
+  special := m DIV two52 MOD 800H = 7FFH;
+  IF special THEN i := 0;
+    IF m MOD two52 # 0 THEN PutN(' ', n - 3, s, i);
+      Put('N', s, i); Put('a', s, i); Put('N', s, i)
+    ELSE
+      IF m < 0 THEN PutN(' ', n - 9, s, i); Put('-', s, i)
+      ELSE PutN(' ', n - 8, s, i)
+      END;
+      Put('I', s, i); Put('n', s, i); Put('f', s, i); Put('i', s, i);
+      Put('n', s, i); Put('i', s, i); Put('t', s, i); Put('y', s, i)
+    END;
+    s[i] := 0X
+  END;
+  RETURN special
+END Special;
+
+(* Converts x to string s in an exponential form, see Str and LongStr *)
+PROCEDURE Exp(x: LONGREAL; n: INTEGER; long: BOOLEAN; VAR s: ARRAY OF CHAR);
+VAR d: Digits;
+  nd, point, i, e, sign: INTEGER;
+  most: INTEGER; (* The greatest number of digits *)
+  least: INTEGER; (* The number of digits if the field is short *)
+  expDigits: INTEGER; (* The number of digits of the exponent *)
+  room: INTEGER; (* The number of digits that fit in the field *)
+BEGIN Done := TRUE;
+  IF ~Special(x, n, s) THEN i := 0;
+    IF long THEN most := 17; least := 15; expDigits := 3
+    ELSE most := 9; least := 6; expDigits := 2
+    END;
+    IF x < 0 THEN sign := 1; x := -x ELSE sign := 0 END;
+    IF n < 0 THEN n := 0 END;
+    (* A digit, a point, digits, a letter, a sign, digits of the exponent *)
+    room := n - sign - 3 - expDigits;
+    IF room > most THEN room := most ELSIF room < 2 THEN room := 2 END;
+    IF x = 0 THEN nd := 0; point := 1; sign := 0
+    ELSE GetDigits(x, d, nd, point);
+      IF room > least THEN Round(d, nd, point, room)
+      ELSE Round(d, nd, point, least)
+      END
+    END;
+    IF nd > room THEN room := nd END; (* Zeros at the end are not written *)
+    PutN(' ', n - sign - room - 3 - expDigits, s, i);
+    IF sign # 0 THEN Put('-', s, i) END;
+    PutDigits(d, nd, 0, 1, s, i); Put('.', s, i);
+    PutDigits(d, nd, 1, room - 1, s, i);
+    IF long THEN Put('D', s, i) ELSE Put('E', s, i) END;
+    e := point - 1;
+    IF e < 0 THEN Put('-', s, i); e := -e ELSE Put('+', s, i) END;
+    IF expDigits = 3 THEN Put(CHR(ORD('0') + e DIV 100), s, i) END;
+    Put(CHR(ORD('0') + e DIV 10 MOD 10), s, i);
+    Put(CHR(ORD('0') + e MOD 10), s, i);
+    s[i] := 0X
+  END
+END Exp;
+
+(* Converts x to string s in a normal form, see StrFix and LongStrFix *)
+PROCEDURE Fix(x: LONGREAL; n, k: INTEGER; VAR s: ARRAY OF CHAR);
+VAR d: Digits;
+  nd, point, i, sign, pad: INTEGER;
+BEGIN Done := TRUE;
+  IF ~Special(x, n, s) THEN i := 0;
+    IF x < 0 THEN sign := 1; x := -x ELSE sign := 0 END;
+    IF n < 0 THEN n := 0 END;
+    IF k < 0 THEN k := 0 END;
+    IF x = 0 THEN nd := 0
+    ELSE GetDigits(x, d, nd, point);
+      (* nd - point is the number of digits after the decimal point *)
+      IF k < nd - point THEN Round(d, nd, point, point + k) END
+    END;
+    IF nd = 0 THEN point := 0; sign := 0 END; (* Zero is written without '-' *)
+    pad := n - sign;
+    IF point > 0 THEN DEC(pad, point) ELSE DEC(pad) END;
+    IF k # 0 THEN DEC(pad) END;
+    IF pad > k THEN PutN(' ', pad - k, s, i) END;
+    IF sign # 0 THEN Put('-', s, i) END;
+    IF point > 0 THEN PutDigits(d, nd, 0, point, s, i) ELSE Put('0', s, i) END;
+    IF k # 0 THEN Put('.', s, i); PutDigits(d, nd, point, k, s, i) END;
+    s[i] := 0X
+  END
+END Fix;
+
+(** Converts real number `x` to string `s` in an exponential form, like
+    1.5E+00.
+     `n` is the minimum number of characters (`s` is prepended with spaces).
+    It also sets the number of digits: `x` is rounded to as many digits as
+    fit in `n` characters, but not more than to 9 digits and not less than
+    to 6 digits. Zeros at the end are not written if they do not fit in `n`
+    characters, but there is always a digit after the point.
+     Infinity is written as Infinity or -Infinity, and what is not a number
+    as NaN.
+     Sets `Done` to FALSE if the result does not fit in `s`.
+%RU Преобразует вещественное число `x` в строку `s` в экспоненциальной
+    форме, как 1.5E+00.
+     `n` -- минимальное количество литер (`s` дополняется пробелами слева).
+    Оно задаёт и количество цифр: `x` округляется до стольких цифр, сколько
+    помещается в `n` литер, но не более чем до 9 и не менее чем до 6 цифр.
+    Нули в конце не пишутся, если они не помещаются в `n` литер, но после
+    точки всегда есть цифра.
+     Бесконечность записывается как Infinity или -Infinity, а то, что
+    не является числом, как NaN.
+     Присваивает `Done` значение FALSE, если результат не помещается в `s`. *)
 PROCEDURE Str*(x: REAL; n: INTEGER; VAR s: ARRAY OF CHAR);
-BEGIN RealP(x, n, FALSE, s)
+BEGIN Exp(x, n, FALSE, s)
 END Str;
 
-(** Converts long real number `x` to string `s`.
-     `n` is the minimum number of charactes (`s` is prepended with spaces).
-%RU Преобразует длинное вещественное число `x` в строку `s`.
-     `n` -- минимальное количество литер (`s` дополняется пробелами слева). *)
+(** Converts long real number `x` to string `s` in an exponential form, like
+    1.5D+000.
+     `n` is the minimum number of characters (`s` is prepended with spaces).
+    It also sets the number of digits as in `Str`, but `x` is rounded not
+    more than to 17 digits and not less than to 15 digits.
+%RU Преобразует длинное вещественное число `x` в строку `s`
+    в экспоненциальной форме, как 1.5D+000.
+     `n` -- минимальное количество литер (`s` дополняется пробелами слева).
+    Оно задаёт и количество цифр, как в `Str`, но `x` округляется не более
+    чем до 17 и не менее чем до 15 цифр. *)
 PROCEDURE LongStr*(x: LONGREAL; n: INTEGER; VAR s: ARRAY OF CHAR);
-BEGIN RealP(x, n, TRUE, s)
+BEGIN Exp(x, n, TRUE, s)
 END LongStr;
 
-(* Convert LONGREAL: Write positive integer value of x into array d.
-   The value is stored backwards, i.e. least significant digit
-   first. n digits are written, with trailing zeros fill.
-   On entry x has been scaled to the number of digits required. *)
-PROCEDURE ConvertL(x: LONGREAL; n: INTEGER; VAR d: ARRAY OF CHAR);
-  VAR i, j, k: HUGEINT;
-BEGIN
-  IF x < 0 THEN x := -x END;
-  k := 0;
-
-  IF (SIZE(INTEGER) < 8) & (n > 9) THEN
-    (* There are more decimal digits than can be held in a single INTEGER *)
-    i := ENTIER(x /      1000000000.0E0);  (* The 10th and higher digits *)
-    j := ENTIER(x - (i * 1000000000.0E0)); (* The low 9 digits *)
-    (* First generate the low 9 digits. *)
-    IF j < 0 THEN j := 0 END;
-    WHILE k < 9 DO
-      d[k] := SHORT(CHR(j MOD 10 + 48)); j := j DIV 10; INC(k)
-    END;
-    (* Fall through to generate the upper digits *)
-  ELSE
-    (* We can generate all the digits in one go. *)
-    i := ENTIER(x);
-  END;
-
-  WHILE k < n DO
-    d[k] := SHORT(CHR(i MOD 10 + 48)); i := i DIV 10; INC(k)
-  END
-END ConvertL;
-
-PROCEDURE Expo(x: REAL): INTEGER;
-VAR i: INTEGER;
-BEGIN SYSTEM.GET(SYSTEM.ADR(x), i);
-  RETURN SHORT(ASH(i, -23) MOD 100H)
-END Expo;
-
-PROCEDURE LongExpo(x: LONGREAL): INTEGER;
-VAR i: HUGEINT;
-BEGIN SYSTEM.GET(SYSTEM.ADR(x), i);
-  RETURN SHORT(ASH(i, -52) MOD 800H)
-END LongExpo;
-
-(** Converts real number `x` to string `s`.
-     `n` means the minimum number of charactes (`s` is prepended with spaces).
-     `k` means the number of digits after a decimal point
-%RU Преобразует вещественное число `x` в строку `s`.
+(** Converts real number `x` to string `s` in a normal form, like 1.50.
+     `n` means the minimum number of characters (`s` is prepended with spaces).
+     `k` means the number of digits after a decimal point. If `k` <= 0,
+    the number is written without a decimal point.
+     The exact value of `x` is rounded to `k` digits after the decimal point,
+    and a half is rounded away from zero. If the result is zero, it is
+    written without a minus.
+     Infinity is written as Infinity or -Infinity, and what is not a number
+    as NaN.
+     Sets `Done` to FALSE if the result does not fit in `s`.
+%RU Преобразует вещественное число `x` в строку `s` в обычной форме,
+    как 1.50.
      `n` -- минимальное количество литер (`s` дополняется пробелами слева).
-     `k` -- количество цифр после запятой (которая выводится как точка) *)
+     `k` -- количество цифр после запятой (которая выводится как точка).
+    Если `k` <= 0, число записывается без точки.
+     Точное значение `x` округляется до `k` цифр после запятой, причём
+    половина округляется в сторону от нуля. Если результат равен нулю,
+    он записывается без минуса.
+     Бесконечность записывается как Infinity или -Infinity, а то, что
+    не является числом, как NaN.
+     Присваивает `Done` значение FALSE, если результат не помещается в `s`. *)
 PROCEDURE StrFix*(x: REAL; n, k: INTEGER; VAR s: ARRAY OF CHAR);
-CONST maxD = 9;
-VAR e, si, i, minus, p, N: INTEGER; x0: REAL;
-  d: ARRAY maxD OF CHAR;
-
-  PROCEDURE OutC(ch: CHAR);
-  BEGIN IF si < LEN(s) - 1 THEN s[si] := ch; INC(si) ELSE Done := FALSE END
-  END OutC;
-
-  PROCEDURE Chars(ch: CHAR; n: INTEGER);
-  BEGIN WHILE n > 0 DO OutC(ch); DEC(n) END
-  END Chars;
-
-  PROCEDURE DigitsOut(n: INTEGER);
-  BEGIN WHILE n > 0 DO DEC(i); OutC(d[i]); DEC(n) END
-  END DigitsOut;
-
-BEGIN Done := TRUE; si := 0; e := Expo(x);
-  IF k < 0 THEN k := 0 END;
-  IF e = 0 THEN
-    IF k = 0 THEN Chars(' ', n - 1); OutC('0')
-    ELSE Chars(' ', n - k - 2); OutC('0'); OutC('.'); Chars('0', k)
-    END
-  ELSIF e = 255 THEN Chars(' ', n - 3); OutC('N'); OutC('a'); OutC('N')
-  ELSE e := (e - 127) * 77 DIV 256;
-    IF x < 0 THEN minus := 1; x := -x ELSE minus := 0 END;
-    IF e >= 0 THEN (* x >= 1.0, 77/256 = log 2 *) x := SHORT(x / Ten(e))
-      ELSE (*x < 1.0*) x := SHORT(Ten(-e) * x)
-    END;
-    IF x >= 10.0 THEN x := 0.1 * x; INC(e) END;
-    (* 1 <= x < 10 *)
-    IF k + e >= maxD - 1 THEN k := maxD - 1 - e
-    ELSIF k + e < 0 THEN (* k := -e; !FIXME Why??? *) x := 0.0
-    END;
-    x0 := SHORT(Ten(k + e)); x := x0 * x + 0.5;
-    IF x >= 10.0 * x0 THEN INC(e) END;
-    (* e = no. of digits before decimal point *)
-    INC(e); i := k + e; ConvertL(x, i, d);
-    IF e > 0 THEN
-      IF k > 0 THEN p := 0 ELSE p := 1 END;
-      Chars(' ', n - e - k - 1 - minus + p);
-      IF minus # 0 THEN OutC('-') END;
-      DigitsOut(e);
-      IF k > 0 THEN OutC('.'); DigitsOut(k) END
-    ELSE
-      IF k + e > 0 THEN p := 0 ELSE p := 1 END;
-      N := n - k - 2 - minus + p;
-      IF (k > 0) & (k + e < 0) THEN DEC(N) END;
-      Chars(' ', N);
-      IF minus # 0 THEN OutC('-') END;
-      OutC('0');
-      IF k + e > 0 THEN OutC('.'); Chars('0', -e); DigitsOut(k + e)
-      ELSIF k > 0 THEN OutC('.'); Chars('0', k)
-      END
-    END
-  END;
-  s[si] := 0X
+BEGIN Fix(x, n, k, s)
 END StrFix;
 
-(** Converts long real number `x` to string `s`.
-     `n` is the minimum number of charactes (`s` is prepended with spaces).
-     `k` is the number of digits after a decimal point
-%RU Преобразует длинное вещественное число `x` в строку `s`.
-     `n` -- минимальное количество литер (`s` дополняется пробелами слева).
-     `k` -- количество цифр после запятой (которая выводится как точка) *)
+(** Converts long real number `x` to string `s` in a normal form, see `StrFix`.
+%RU Преобразует длинное вещественное число `x` в строку `s` в обычной форме,
+    см. `StrFix`. *)
 PROCEDURE LongStrFix*(x: LONGREAL; n, k: INTEGER; VAR s: ARRAY OF CHAR);
-CONST maxD = 20;
-VAR e, si, i, minus, p, N: INTEGER; x0: LONGREAL;
-  d: ARRAY maxD OF CHAR;
-
-  PROCEDURE OutC(ch: CHAR);
-  BEGIN IF si < LEN(s) - 1 THEN s[si] := ch; INC(si) ELSE Done := FALSE END
-  END OutC;
-
-  PROCEDURE Chars(ch: CHAR; n: INTEGER);
-  BEGIN WHILE n > 0 DO OutC(ch); DEC(n) END
-  END Chars;
-
-  PROCEDURE DigitsOut(n: INTEGER);
-  BEGIN WHILE n > 0 DO DEC(i); OutC(d[i]); DEC(n) END
-  END DigitsOut;
-
-BEGIN Done := TRUE; si := 0; e := LongExpo(x);
-  IF k < 0 THEN k := 0 END;
-  IF e = 0 THEN
-    IF k = 0 THEN Chars(' ', n - 1); OutC('0')
-    ELSE Chars(' ', n - k - 2); OutC('0'); OutC('.'); Chars('0', k)
-    END
-  ELSIF e = 2047 THEN Chars(' ', n - 3); OutC('N'); OutC('a'); OutC('N')
-  ELSE e := (e - 1023) * 77 DIV 256;
-    IF x < 0 THEN minus := 1; x := -x ELSE minus := 0 END;
-    IF e >= 0 THEN (* x >= 1.0, 77/256 = log 2 *) x := x / Ten(e)
-      ELSE (*x < 1.0*) x := Ten(-e) * x
-    END;
-    IF x >= 10.0 THEN x := 0.1 * x; INC(e) END;
-    (* 1 <= x < 10 *)
-    IF k + e >= maxD - 1 THEN k := maxD - 1 - e
-    ELSIF k + e < 0 THEN (* k := -e; !FIXME Why??? *) x := 0.0
-    END;
-    x0 := Ten(k + e); x := x0 * x + 0.5;
-    IF x >= 10.0 * x0 THEN INC(e) END;
-    (* e = no. of digits before decimal point *)
-    INC(e); i := k + e; ConvertL(x, i, d);
-    IF e > 0 THEN
-      IF k > 0 THEN p := 0 ELSE p := 1 END;
-      Chars(' ', n - e - k - 1 - minus + p);
-      IF minus # 0 THEN OutC('-') END;
-      DigitsOut(e);
-      IF k > 0 THEN OutC('.'); DigitsOut(k) END
-    ELSE
-      IF k + e > 0 THEN p := 0 ELSE p := 1 END;
-      N := n - k - 2 - minus + p;
-      IF (k > 0) & (k + e < 0) THEN DEC(N) END;
-      Chars(' ', N);
-      IF minus # 0 THEN OutC('-') END;
-      OutC('0');
-      IF k + e > 0 THEN OutC('.'); Chars('0', -e); DigitsOut(k + e)
-      ELSIF k > 0 THEN OutC('.'); Chars('0', k)
-      END
-    END
-  END;
-  s[si] := 0X
+BEGIN Fix(x, n, k, s)
 END LongStrFix;
 
 BEGIN Done := TRUE
