@@ -1006,9 +1006,9 @@ END WriteInt;
      Бегунок `r` должен быть установлен на файл с помощью Set.
      Файл не записывается на носитель сразу. *)
 PROCEDURE WriteLInt*(VAR R: Rider; x: INT64);
-VAR b: ARRAY 8 OF SHORTCHAR; n: INTEGER; s: INT64;
-BEGIN b[0] := SHORT(CHR(x)); s := 100H;
-  FOR n := 0 TO 7 DO b[n] := SHORT(CHR(x DIV s)); s := s*100H END;
+VAR b: ARRAY 8 OF SHORTCHAR; n: INTEGER;
+BEGIN
+  FOR n := 0 TO 7 DO b[n] := SHORT(CHR(x)); x := x DIV 100H END;
   WriteBytes(R, SYSTEM.THISARR(SYSTEM.ADR(b), 8), 8)
 END WriteLInt;
 
