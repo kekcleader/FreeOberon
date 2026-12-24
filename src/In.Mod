@@ -64,6 +64,8 @@ VAR
   Done-: BOOLEAN;
 
   nextch: CHAR; (** Maintains 1 character read ahaead except at end of line *)
+  lowSurrogate: CHAR; (** Second half of a UTF-16 pair to be returned by the
+                          following ReadChar, 0X if there is none *)
   readState: INTEGER;
   cp: INTEGER; (** Input Code Page *)
 
@@ -85,7 +87,7 @@ BEGIN
   (* Rewind STDIN to beginning of file. *)
   error := Platform.Seek(Platform.StdIn, 0, Platform.SeekSet);
   cp := utf8;
-  nextch := 0X;
+  nextch := 0X; lowSurrogate := 0X;
   readState := pending;
   Done := error = 0
 END Open;
@@ -131,17 +133,21 @@ PROCEDURE ReadChar;
 VAR x, y: INTEGER;
   c: CHAR;
 BEGIN
-  IF GetChar(c) THEN nextch := c
+  IF lowSurrogate # 0X THEN nextch := lowSurrogate; lowSurrogate := 0X
+  ELSIF GetChar(c) THEN nextch := c
   ELSE x := GetByte();
     IF readState = ready THEN
       IF cp = utf8 THEN
         IF x >= 80H THEN y := GetByte() MOD 64; (* Not 1 byte *)
           IF x DIV 32 = 6 THEN (* 2 bytes *)
             x := x MOD 32 * 64 + y
-          ELSIF y DIV 16 = 14 THEN (* 3 bytes *)
+          ELSIF x DIV 16 = 14 THEN (* 3 bytes *)
             x := (x MOD 16 * 64 + y) * 64 + GetByte() MOD 64
-          ELSIF y DIV 8 = 30 THEN (* 4 bytes *)
-            x := ((x MOD 8 * 64 + y) * 64 + GetByte() MOD 64) * 64 + GetByte() MOD 64
+          ELSIF x DIV 8 = 30 THEN (* 4 bytes, becomes a UTF-16 pair *)
+            x := (x MOD 8 * 64 + y) * 64 + GetByte() MOD 64;
+            x := x * 64 + GetByte() MOD 64 - 10000H;
+            lowSurrogate := CHR(0DC00H + x MOD 400H);
+            x := 0D800H + x DIV 400H MOD 400H
           ELSE x := 0
           END
         END
@@ -347,7 +353,7 @@ END LongReal;
 
 BEGIN
   cp := utf8;
-  nextch := 0X;
+  nextch := 0X; lowSurrogate := 0X;
   readState := pending;
   Done := TRUE
 END In.
