@@ -283,17 +283,20 @@ VAR w1, d1: ARRAY 2 OF CHAR;
   s3: ARRAY 4 OF SHORTCHAR;
   s4: ARRAY 5 OF SHORTCHAR;
   n: INTEGER;
-  ok: BOOLEAN;
+  ok, half: BOOLEAN;
 BEGIN ok := TRUE;
   FOR n := 1 TO 0FFFFH DO
     w1[0] := CHR(n); w1[1] := 0X;
+    (* A half of a pair alone is not a character and becomes U+FFFD *)
+    half := (0D800H <= n) & (n <= 0DFFFH);
     IF n < 80H THEN Utf8.Encode(w1, s1); ok := ok & Utf8.Done;
       Utf8.Decode(s1, d1)
     ELSIF n < 800H THEN Utf8.Encode(w1, s2); ok := ok & Utf8.Done;
       Utf8.Decode(s2, d1)
-    ELSE Utf8.Encode(w1, s3); ok := ok & Utf8.Done;
+    ELSE Utf8.Encode(w1, s3); ok := ok & (Utf8.Done = ~half);
       Utf8.Decode(s3, d1)
     END;
+    IF half THEN w1[0] := CHR(0FFFDH) END;
     ok := ok & Utf8.Done & (d1[0] = w1[0]) & (d1[1] = 0X)
   END;
   Check(ok, 'Utf8: characters up to U+FFFF');
@@ -320,7 +323,9 @@ END CheckInvalid;
 
 PROCEDURE TestUtf8;
 VAR s: ARRAY 5 OF SHORTCHAR;
+  t: ARRAY 8 OF SHORTCHAR;
   w: ARRAY 3 OF CHAR;
+  n: INTEGER;
 BEGIN
   w[0] := CHR(0D83DH); w[1] := CHR(0DE00H); w[2] := 0X; (* U+1F600 *)
   Utf8.Encode(w, s);
@@ -330,6 +335,17 @@ BEGIN
   CheckInvalid(0C0H, 80H, 0, 0, 'Utf8.Decode: overlong sequence');
   CheckInvalid(80H, 41H, 0, 0, 'Utf8.Decode: unexpected continuation');
   CheckInvalid(0F4H, 90H, 80H, 80H, 'Utf8.Decode: code above U+10FFFF');
+  CheckInvalid(0EDH, 0A0H, 80H, 0, 'Utf8.Decode: first half of a pair');
+  CheckInvalid(0EDH, 0BFH, 0BFH, 0, 'Utf8.Decode: second half of a pair');
+  w[0] := CHR(0DE00H); w[1] := CHR(0D83DH); w[2] := 0X; (* Wrong order *)
+  Utf8.Encode(w, t);
+  Check(~Utf8.Done & (ORD(t[0]) = 0EFH) & (ORD(t[1]) = 0BFH) &
+    (ORD(t[2]) = 0BDH) & (ORD(t[3]) = 0EFH) & (ORD(t[4]) = 0BFH) &
+    (ORD(t[5]) = 0BDH) & (t[6] = 0X), 'Utf8.Encode: halves in wrong order');
+  w[0] := CHR(0D83DH); w[1] := CHR(0DE00H); (* A pair cut after its half *)
+  Utf8.EncodeEx(w, 1, t, n);
+  Check(~Utf8.Done & (n = 3) & (ORD(t[0]) = 0EFH) & (ORD(t[1]) = 0BFH) &
+    (ORD(t[2]) = 0BDH) & (t[3] = 0X), 'Utf8.EncodeEx: a pair that is cut');
   TestAllCharacters
 END TestUtf8;
 
