@@ -147,7 +147,8 @@ BEGIN
   END;
 
   IF arg[0] = '/' THEN i := 0;
-    WHILE (i < LEN(s) - 1) & (arg[i] # 0X) DO s[i] := arg[i]; INC(i) END
+    WHILE (i < LEN(s) - 1) & (arg[i] # 0X) DO s[i] := arg[i]; INC(i) END;
+    s[i] := 0X
   ELSE
     i := 0; WHILE (arg[i] # 0X) & (arg[i] # '/') DO INC(i) END;
     (* IF there is at least one / in arg *)
