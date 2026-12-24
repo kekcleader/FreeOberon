@@ -293,9 +293,9 @@ VAR buf: ARRAY bufLen OF SHORTCHAR;
   q: ARRAY 1024 OF SHORTCHAR;
   z: ARRAY 1024 OF CHAR;
   cmd: ARRAY 1024 OF CHAR;
-  s, sN: ARRAY 80 OF CHAR;
+  s: ARRAY 256 OF CHAR;
   success, ok: BOOLEAN;
-BEGIN ok := TRUE;
+BEGIN ok := TRUE; success := FALSE;
   IF ~link THEN command := 'compile' ELSE command := 'link' END;
   IF Config.isWindows THEN
     IF Term.SearchPath('cmd.exe', q) # 0 THEN
