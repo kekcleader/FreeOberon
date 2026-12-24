@@ -41,34 +41,35 @@ PROCEDURE Open*;
 BEGIN
 END Open;
 
+(* Flushes the buffer when it is full. The first half of a UTF-16 pair is
+   kept in the buffer, so that both halves are written together *)
+PROCEDURE MakeRoom;
+VAR c: CHAR;
+BEGIN c := buf[in - 1];
+  IF (0D800X <= c) & (c <= 0DBFFX) THEN DEC(in); Flush; buf[0] := c; in := 1
+  ELSE Flush
+  END
+END MakeRoom;
+
 (** Writes the character `ch` to the end of the output stream
 %RU Записывает литеру `ch` в конец выходного потока *)
 PROCEDURE Char*(ch: CHAR);
 BEGIN
-  IF in >= LEN(buf) THEN Flush END;
+  IF in = LEN(buf) THEN MakeRoom END;
   buf[in] := ch; INC(in);
   IF ch = 0AX THEN Flush END
 END Char;
-
-PROCEDURE Length(IN s: ARRAY OF CHAR): INTEGER;
-VAR n: INTEGER;
-BEGIN n := 0; WHILE (n < LEN(s)) & (s[n] # 0X) DO INC(n) END; RETURN n
-END Length;
 
 (** Writes the null-terminated character sequence `s` to the end of the
     output stream (without 0X).
 %RU Записывает нуль-терминированную последовательность литер `s` в конец
     выходного потока (без 0X). *)
 PROCEDURE String*(IN s: ARRAY OF CHAR);
-VAR l: INTEGER; error: Platform.ErrorCode;
-BEGIN
-  l := Length(s);
-  IF in + l > LEN(buf) THEN Flush END;
-  IF l >= LEN(buf) THEN
-    (* Doesn't fit buf or no sence. Bypass buffering. *)
-    error := Platform.WriteW(s, l)
-  ELSIF l # 0 THEN (* With l = 0, there may be no buf[in]: in = LEN(buf) *)
-    SYSTEM.MOVE(SYSTEM.ADR(s), SYSTEM.ADR(buf[in]), l * 2); INC(in, l)
+VAR i: INTEGER;
+BEGIN i := 0;
+  WHILE (i < LEN(s)) & (s[i] # 0X) DO
+    IF in = LEN(buf) THEN MakeRoom END;
+    buf[in] := s[i]; INC(in); INC(i)
   END
 END String;
 

@@ -170,7 +170,8 @@ BEGIN
 END TestInt;
 
 (* An empty string terminated the program if the strings before it had
-   filled the buffer of Out, which has 128 characters, to the end *)
+   filled the buffer of Out, which has 128 characters, to the end.
+   This was so until Out.String began to put characters one by one *)
 PROCEDURE TestOut;
 VAR s: ARRAY 65 OF CHAR;
   i: INTEGER;
