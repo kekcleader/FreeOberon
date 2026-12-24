@@ -66,6 +66,8 @@ VAR
   nextch: CHAR; (** Maintains 1 character read ahaead except at end of line *)
   lowSurrogate: CHAR; (** Second half of a UTF-16 pair to be returned by the
                           following ReadChar, 0X if there is none *)
+  unread: INTEGER; (** A byte that was read but did not belong to the
+                       character being read, -1 if there is none *)
   readState: INTEGER;
   cp: INTEGER; (** Input Code Page *)
 
@@ -87,7 +89,7 @@ BEGIN
   (* Rewind STDIN to beginning of file. *)
   error := Platform.Seek(Platform.StdIn, 0, Platform.SeekSet);
   cp := utf8;
-  nextch := 0X; lowSurrogate := 0X;
+  nextch := 0X; lowSurrogate := 0X; unread := -1;
   readState := pending;
   Done := error = 0
 END Open;
@@ -102,9 +104,12 @@ PROCEDURE GetByte(): INTEGER;
 VAR error: Platform.ErrorCode; x, n: INTEGER;
   m: ARRAY 1 OF SBYTE;
 BEGIN
-  error := Platform.ReadBuf(Platform.StdIn, m, n); x := m[0] MOD 256;
-  IF (error = 0) & (n = 1) THEN readState := ready
-  ELSE readState := eof; x := 0
+  IF unread >= 0 THEN x := unread; unread := -1; readState := ready
+  ELSE
+    error := Platform.ReadBuf(Platform.StdIn, m, n); x := m[0] MOD 256;
+    IF (error = 0) & (n = 1) THEN readState := ready
+    ELSE readState := eof; x := 0
+    END
   END;
   RETURN x
 END GetByte;
@@ -129,27 +134,42 @@ BEGIN
   END
 END Byte;
 
+(* Reads the next character into nextch. Bytes that are not a character in
+   UTF-8 give U+FFFD, and the byte that has broken a character off is
+   left to be read again, as in Files.ReadChar *)
 PROCEDURE ReadChar;
-VAR x, y: INTEGER;
+CONST bad = 0FFFDH; (* Stands for bytes that are not a character *)
+VAR x: INTEGER; (* Code of the character *)
+  n: INTEGER; (* Number of bytes of the character that are not read yet *)
+  min: INTEGER; (* The least code that needs so many bytes *)
+  b: INTEGER;
   c: CHAR;
 BEGIN
   IF lowSurrogate # 0X THEN nextch := lowSurrogate; lowSurrogate := 0X
-  ELSIF GetChar(c) THEN nextch := c
+  ELSIF (unread < 0) & GetChar(c) THEN nextch := c
   ELSE x := GetByte();
     IF readState = ready THEN
-      IF cp = utf8 THEN
-        IF x >= 80H THEN y := GetByte() MOD 64; (* Not 1 byte *)
-          IF x DIV 32 = 6 THEN (* 2 bytes *)
-            x := x MOD 32 * 64 + y
-          ELSIF x DIV 16 = 14 THEN (* 3 bytes *)
-            x := (x MOD 16 * 64 + y) * 64 + GetByte() MOD 64
-          ELSIF x DIV 8 = 30 THEN (* 4 bytes, becomes a UTF-16 pair *)
-            x := (x MOD 8 * 64 + y) * 64 + GetByte() MOD 64;
-            x := x * 64 + GetByte() MOD 64 - 10000H;
-            lowSurrogate := CHR(0DC00H + x MOD 400H);
-            x := 0D800H + x DIV 400H MOD 400H
-          ELSE x := 0
+      IF (cp = utf8) & (x >= 80H) THEN
+        IF (0C2H <= x) & (x < 0E0H) THEN n := 1; x := x MOD 32; min := 80H
+        ELSIF (0E0H <= x) & (x < 0F0H) THEN n := 2; x := x MOD 16; min := 800H
+        ELSIF (0F0H <= x) & (x < 0F5H) THEN n := 3; x := x MOD 8;
+          min := 10000H
+        ELSE n := 0; x := bad; min := 0 (* Not the first byte of a character *)
+        END;
+        WHILE n # 0 DO b := GetByte();
+          IF (readState = ready) & (b DIV 64 = 2) THEN
+            x := x * 64 + b MOD 64; DEC(n)
+          ELSE x := bad; n := 0;
+            IF readState = ready THEN unread := b
+            ELSE readState := ready (* Not the end yet: U+FFFD is given *)
+            END
           END
+        END;
+        IF (x < min) OR (0D800H <= x) & (x < 0E000H) OR (x > 10FFFFH) THEN
+          x := bad
+        END;
+        IF x >= 10000H THEN DEC(x, 10000H); (* Becomes a UTF-16 pair *)
+          lowSurrogate := CHR(0DC00H + x MOD 400H); x := 0D800H + x DIV 400H
         END
       END;
       nextch := CHR(x)
@@ -168,10 +188,11 @@ END StartAndSkip;
 
 (** Puts in `ch` the character at the current position. May read 1 to 4 bytes
     if decoding from UTF-8 (on Linux/Unix and on Windows if input
-    is redirected).
+    is redirected). Bytes that are not a character in UTF-8 give U+FFFD.
 %RU Помещает в `ch` литеру в текущей позиции. Может считывать от 1 до 4 байт
     при декодировании из UTF-8 (в Linux/Unix и в Windows, если ввод
-    перенаправляется). *)
+    перенаправляется). Байты, которые не являются литерой в UTF-8, дают
+    U+FFFD. *)
 PROCEDURE Char*(VAR ch: CHAR);
 BEGIN StartRead;
   IF readState = ready THEN ch := nextch;
@@ -393,7 +414,7 @@ END LongReal;
 
 BEGIN
   cp := utf8;
-  nextch := 0X; lowSurrogate := 0X;
+  nextch := 0X; lowSurrogate := 0X; unread := -1;
   readState := pending;
   Done := TRUE
 END In.
