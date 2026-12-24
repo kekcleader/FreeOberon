@@ -86,6 +86,9 @@ TYPE
 %RU                    TRUE, когда достигнут конец файла. Должен проверяться
                        после вызова Read-процедур. *)
     justSet: BOOLEAN; (* TRUE after Set(r, F, n>0) for UTF-8 error handling *)
+    (* A character above U+FFFF is two values of type CHAR, a UTF-16 pair *)
+    high: CHAR; (* First half given to WriteChar, 0X if there is none *)
+    low: CHAR; (* Second half that ReadChar is to return, 0X if none *)
     buf: Buffer;
     org: LONGINT; (* File offset of block containing current position *)
     offset: INTEGER (* Current position offset within block at org. *)
@@ -532,7 +535,7 @@ BEGIN
   ELSE buf := NIL; org := 0; offset := 0
   END;
   r.buf := buf; r.org := org; r.offset := offset; r.eof := FALSE; r.res := 0;
-  r.justSet := pos > 0
+  r.justSet := pos > 0; r.high := 0X; r.low := 0X
 END Set;
 
 (** Reads one byte from a file and puts it in `x`.
@@ -590,16 +593,23 @@ BEGIN Read(r, SYSTEM.VAL(BYTE, x))
 END ReadShortChar;
 
 (** Reads up to four bytes (but at least one byte) from a file, interprets
-    them as a UTF-8-encoded character and puts the decoded character in `x`
-    (as 2 bytes in UCS-2 format).
+    them as a UTF-8-encoded character and puts the decoded character in `x`.
+     A character above U+FFFF is two values of type CHAR, a UTF-16 pair.
+    Its first half is put in `x`, and the next call puts its second half
+    there without reading from the file.
      The rider `r` must have been set to a file using Set.
 %RU Считывает до четырех байт (но не менее одного байта) из файла,
     расценивает их как литеру, закодированную в UTF-8, и помещает
-    декодированную литеру в `x` (как 2 байта в формате UCS-2).
+    декодированную литеру в `x`.
+     Литера выше U+FFFF -- это два значения типа CHAR, пара UTF-16.
+    Её первая половина помещается в `x`, а следующий вызов помещает туда
+    вторую половину, не читая из файла.
      Бегунок `r` должен быть установлен на файл с помощью Set. *)
 PROCEDURE ReadChar*(VAR r: Rider; VAR x: CHAR);
 VAR b: BYTE; y: INTEGER;
-BEGIN Read(r, b); y := b;
+BEGIN
+  IF r.low # 0X THEN x := r.low; r.low := 0X; RETURN END;
+  Read(r, b); y := b;
   IF y > 80H THEN Read(r, b); b := SYSTEM.VAL(BYTE, b MOD 64); (* Not 1 byte *)
     IF y DIV 32 = 6 THEN (* 2 bytes *)
       y := y MOD 32 * 64 + b
@@ -609,11 +619,14 @@ BEGIN Read(r, b); y := b;
     ELSIF y DIV 8 = 30 THEN (* 4 bytes *)
       y := (y MOD 8 * 64 + b) * 64;
       Read(r, b); y := (y + b MOD 64) * 64;
-      Read(r, b); INC(y, b MOD 64) (*!FIXME UTF-16 surrogate pairs *)
+      Read(r, b); INC(y, b MOD 64)
     ELSE y := 0
     END
     (*!TODO: IF (UTF-8 error occurred) & ~r.justSet THEN yield error char
              ELSE skip to next char (but only one skip is allowed) END*)
+  END;
+  IF y >= 10000H THEN DEC(y, 10000H);
+    r.low := CHR(0DC00H + y MOD 400H); y := 0D800H + y DIV 400H
   END;
   x := CHR(y); r.justSet := FALSE
 END ReadChar;
@@ -1001,19 +1014,50 @@ PROCEDURE WriteShortChar*(VAR R: Rider; x: SHORTCHAR);
 BEGIN Write(R, SYSTEM.VAL(BYTE, x))
 END WriteShortChar;
 
+(* Writes the character with the given code as UTF-8 *)
+PROCEDURE WriteCode(VAR R: Rider; code: INTEGER);
+VAR n: INTEGER; (* Number of bytes after the first one *)
+BEGIN
+  IF code < 80H THEN n := 0; Write(R, SYSTEM.VAL(BYTE, code))
+  ELSIF code < 800H THEN n := 1;
+    Write(R, SYSTEM.VAL(BYTE, 0C0H + code DIV 40H))
+  ELSIF code < 10000H THEN n := 2;
+    Write(R, SYSTEM.VAL(BYTE, 0E0H + code DIV 1000H))
+  ELSE n := 3;
+    Write(R, SYSTEM.VAL(BYTE, 0F0H + code DIV 40000H))
+  END;
+  WHILE n > 0 DO DEC(n);
+    Write(R, SYSTEM.VAL(BYTE, 80H + ASH(code, -6 * n) MOD 40H))
+  END
+END WriteCode;
+
 (** Writes character `x` as UTF-8 to a file (1 to 4 bytes).
+     A character above U+FFFF is given by two calls, as a UTF-16 pair. Its
+    four bytes are written by the second call. A half of a pair that comes
+    without the other half is written as U+FFFD.
      The rider `r` must have been set to a file using Set.
      The file is not immediately written on a storage media.
 %RU Записывает в файл литеру `x` в формате UTF-8 (от 1 до 4 байт).
+     Литера выше U+FFFF задаётся двумя вызовами, как пара UTF-16. Её четыре
+    байта записываются при втором вызове. Половина пары, пришедшая без
+    другой половины, записывается как U+FFFD.
      Бегунок `r` должен быть установлен на файл с помощью Set.
      Файл не записывается на носитель сразу. *)
 PROCEDURE WriteChar*(VAR R: Rider; c: CHAR);
-VAR i, L: INTEGER;
-  q: ARRAY 5 OF SHORTCHAR;
-BEGIN
-  IF c = 0X THEN Write(R, 0) (* Utf8.EncodeChar gives no bytes for 0X *)
-  ELSE Utf8.EncodeChar(c, q, L); i := 0;
-    WHILE i # L DO Write(R, SYSTEM.VAL(BYTE, q[i])); INC(i) END
+CONST replacement = 0FFFDH; (* Stands for what is not a character *)
+VAR code: INTEGER;
+BEGIN code := ORD(c);
+  IF (0D800H <= code) & (code <= 0DBFFH) THEN (* First half of a pair *)
+    IF R.high # 0X THEN WriteCode(R, replacement) END;
+    R.high := c
+  ELSE
+    IF (0DC00H <= code) & (code <= 0DFFFH) THEN (* Second half of a pair *)
+      IF R.high = 0X THEN code := replacement
+      ELSE code := 10000H + (ORD(R.high) - 0D800H) * 400H + code - 0DC00H
+      END
+    ELSIF R.high # 0X THEN WriteCode(R, replacement)
+    END;
+    R.high := 0X; WriteCode(R, code)
   END
 END WriteChar;
 

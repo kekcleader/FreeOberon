@@ -82,6 +82,25 @@ BEGIN
   Check(s = 'ab', 'Files.ReadString: what WriteString has written')
 END TestFileStrings;
 
+(** A character above U+FFFF is four bytes in a file and two values of
+    type CHAR in the program *)
+PROCEDURE TestFileChars;
+VAR F: Files.File;
+  r: Files.Rider;
+  b: BYTE;
+  c, d: CHAR;
+BEGIN
+  F := Files.New(''); Files.Set(r, F, 0);
+  Files.WriteChar(r, CHR(0D83DH)); Files.WriteChar(r, CHR(0DE00H)); (* U+1F600 *)
+  Files.Set(r, F, 0); Files.Read(r, b);
+  Check((Files.Length(F) = 4) & (b = 0F0H), 'Files.WriteChar: above U+FFFF');
+  F := Files.New(''); Files.Set(r, F, 0);
+  Files.Write(r, 0F0H); Files.Write(r, 9FH); Files.Write(r, 98H);
+  Files.Write(r, 80H);
+  Files.Set(r, F, 0); Files.ReadChar(r, c); Files.ReadChar(r, d);
+  Check((ORD(c) = 0D83DH) & (ORD(d) = 0DE00H), 'Files.ReadChar: above U+FFFF')
+END TestFileChars;
+
 PROCEDURE TestFiles;
 VAR x: SYSTEM.INT64;
   i: INTEGER;
@@ -90,7 +109,7 @@ BEGIN x := 1;
     CheckLInt(x); CheckLInt(-x); CheckLInt(x - 1);
     IF i < 62 THEN x := x * 2 END
   END;
-  TestDeletedFile; TestRenamedFile; TestFileStrings
+  TestDeletedFile; TestRenamedFile; TestFileStrings; TestFileChars
 END TestFiles;
 
 PROCEDURE TestInt;
