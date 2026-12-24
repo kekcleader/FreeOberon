@@ -242,14 +242,22 @@ RETURN res END CompareStrings;
 
 PROCEDURE TestStrList;
 VAR L: StrList.List;
-  s, all: ARRAY 16 OF CHAR;
+  s: ARRAY 300 OF CHAR;
+  all: ARRAY 16 OF CHAR;
+  i: INTEGER;
 BEGIN L := StrList.New();
   StrList.Append(L, 'b'); StrList.Append(L, 'c'); StrList.Append(L, 'a');
   StrList.Sort(L, CompareStrings);
   StrList.Append(L, 'd'); (* Terminated the program after Sort *)
   all := ''; StrList.First(L, s);
   WHILE ~L.eol DO Strings.Append(s, all); StrList.Next(L, s) END;
-  Check(all = 'abcd', 'StrList.Append: after StrList.Sort')
+  Check(all = 'abcd', 'StrList.Append: after StrList.Sort');
+  FOR i := 0 TO 298 DO s[i] := 'x' END;
+  s[299] := 0X;
+  StrList.Clear(L);
+  StrList.Append(L, s); (* Terminated the program *)
+  StrList.First(L, s);
+  Check(Strings.Length(s) = 255, 'StrList.Append: long string')
 END TestStrList;
 
 PROCEDURE TestStrings;

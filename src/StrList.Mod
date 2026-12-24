@@ -26,9 +26,16 @@ VAR L: List;
 BEGIN NEW(L); Clear(L)
 RETURN L END New;
 
+(** Adds string `s` to the end of the list. An item of the list holds
+    255 characters, the rest of a longer string is not stored *)
 PROCEDURE Append*(L: List; s: ARRAY OF CHAR);
 VAR p: Item;
-BEGIN NEW(p); p.s := s; p.next := NIL; INC(L.count);
+  i: INTEGER;
+BEGIN NEW(p); i := 0;
+  WHILE (i < LEN(p.s) - 1) & (i < LEN(s)) & (s[i] # 0X) DO
+    p.s[i] := s[i]; INC(i)
+  END;
+  p.s[i] := 0X; p.next := NIL; INC(L.count);
   IF L.count = 1 THEN L.first := p; L.last := p
   ELSE L.last.next := p; L.last := p
   END
