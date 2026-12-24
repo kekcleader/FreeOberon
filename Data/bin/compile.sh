@@ -50,7 +50,6 @@ fi
 $OFR $MAINFLAG "$FNAME"
 retcode=$?
 
-echo "AA=[$THISOS], BB=[$2]" >> /tmp/b
 if [[ "$THISOS" == "macOS" && "$NEEDPATCH" == "1" ]]; then
   "$DIR/patch.sh" "$(basename "${FNAME/.Mod/}").c"
 fi
