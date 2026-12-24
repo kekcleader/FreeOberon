@@ -197,6 +197,31 @@ BEGIN F := Files.New(''); Files.Set(r, F, 0); Files.Set(w, F, 0);
   Check((b = 65) & ~r.eof, 'Files.Read: eof after the file has grown')
 END TestFileEof;
 
+(* A file that is longer than one buffer of Files is truncated *)
+PROCEDURE TestFileTruncate;
+VAR F: Files.File;
+  r, w: Files.Rider;
+  i: INTEGER;
+  b: BYTE;
+  ok: BOOLEAN;
+BEGIN F := Files.New(''); Files.Set(w, F, 0);
+  FOR i := 0 TO 9999 DO b := i MOD 251; Files.Write(w, b) END;
+  Files.Truncate(F, 100);
+  Check(Files.Length(F) = 100, 'Files.Truncate: length');
+  (* The rider is after the new end, so it continues from the end *)
+  FOR i := 100 TO 5999 DO b := i MOD 241; Files.Write(w, b) END;
+  Check(Files.Length(F) = 6000, 'Files.Truncate: length after writing');
+  Files.Set(r, F, 0); ok := TRUE;
+  FOR i := 0 TO 5999 DO Files.Read(r, b);
+    IF i < 100 THEN ok := ok & (b = i MOD 251)
+    ELSE ok := ok & (b = i MOD 241)
+    END
+  END;
+  Check(ok, 'Files.Truncate: bytes after writing');
+  Files.Truncate(F, 7000);
+  Check(Files.Length(F) = 6000, 'Files.Truncate: position after the end')
+END TestFileTruncate;
+
 PROCEDURE TestFiles;
 VAR x: SYSTEM.INT64;
   i: INTEGER;
@@ -206,7 +231,7 @@ BEGIN x := 1;
     IF i < 62 THEN x := x * 2 END
   END;
   TestDeletedFile; TestRenamedFile; TestFileStrings; TestFileChars;
-  TestFileLines; TestLongFileName; TestFileEof
+  TestFileLines; TestLongFileName; TestFileEof; TestFileTruncate
 END TestFiles;
 
 PROCEDURE TestInt;

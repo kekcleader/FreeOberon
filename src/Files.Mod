@@ -553,7 +553,8 @@ PROCEDURE Read*(VAR r: Rider; VAR x: BYTE);
 VAR offset: INTEGER; buf: Buffer;
 BEGIN
   buf := r.buf; offset := r.offset;
-  IF r.org # buf.org THEN
+  (* offset > buf.size after Truncate: the rider is after the new end *)
+  IF (r.org # buf.org) OR (offset > buf.size) THEN
     Set(r, buf.f, r.org + offset); buf := r.buf; offset := r.offset
   END;
   IF (offset < buf.size) THEN
@@ -578,7 +579,7 @@ BEGIN
   IF n > LEN(x) THEN IdxTrap(433) END;
   xpos := 0; buf := r.buf; offset := r.offset; (* Offset within buffer r.buf *)
   WHILE n > 0 DO
-    IF (r.org # buf.org) OR (offset >= BufSize) THEN
+    IF (r.org # buf.org) OR (offset >= BufSize) OR (offset > buf.size) THEN
       Set(r, buf.f, r.org + offset);
       buf := r.buf; offset := r.offset
     END;
@@ -680,7 +681,7 @@ PROCEDURE Write*(VAR r: Rider; x: BYTE);
 VAR buf: Buffer; offset: INTEGER;
 BEGIN
   buf := r.buf; offset := r.offset;
-  IF (r.org # buf.org) OR (offset >= BufSize) THEN
+  IF (r.org # buf.org) OR (offset >= BufSize) OR (offset > buf.size) THEN
     Set(r, buf.f, r.org + offset);
     buf := r.buf; offset := r.offset
   END;
@@ -704,7 +705,7 @@ BEGIN
   IF n > LEN(x) THEN IdxTrap(477) END;
   xpos := 0; buf := r.buf; offset := r.offset;
   WHILE n > 0 DO
-    IF (r.org # buf.org) OR (offset >= BufSize) THEN
+    IF (r.org # buf.org) OR (offset >= BufSize) OR (offset > buf.size) THEN
       Set(r, buf.f, r.org + offset);
       buf := r.buf; offset := r.offset
     END;
@@ -720,19 +721,33 @@ END WriteBytes;
 
 (** Truncates a file at position `pos`.
     The file length will be equal to `pos`.
+     If `pos` is not less than the length of the file, nothing changes.
+     A rider that was after `pos` is at the new end of the file the next
+    time it is used.
 %RU Усекает файл в позиции `pos`.
-    Длина файла будет равна `pos`. *)
+    Длина файла будет равна `pos`.
+     Если `pos` не меньше длины файла, ничего не меняется.
+     Бегунок, стоявший после `pos`, при следующем обращении к нему
+    оказывается в новом конце файла. *)
 PROCEDURE Truncate*(F: File; pos: INTEGER);
 VAR error: Platform.ErrorCode;
   i: INTEGER;
   buf: Buffer;
-BEGIN (*!FIXME*)
-  error := Platform.TruncateFile(F.fd, pos);
-  F.len := pos;
-  FOR i := 0 TO NumBufs - 1 DO
-    buf := F.bufs[i];
-    IF (buf # NIL) & (buf.org <= pos) & (pos < buf.org + buf.size) THEN
-      buf.size := pos - buf.org
+BEGIN
+  IF pos < 0 THEN pos := 0 END;
+  IF pos < F.len THEN
+    IF F.fd # Platform.InvalidHandleValue() THEN
+      error := Platform.TruncateFile(F.fd, pos)
+    END;
+    F.len := pos;
+    FOR i := 0 TO NumBufs - 1 DO
+      buf := F.bufs[i];
+      IF buf # NIL THEN
+        IF buf.org > pos THEN (* The whole buffer is after the new end *)
+          buf.org := -1; buf.size := 0; buf.chg := FALSE
+        ELSIF pos < buf.org + buf.size THEN buf.size := pos - buf.org
+        END
+      END
     END
   END
 END Truncate;
