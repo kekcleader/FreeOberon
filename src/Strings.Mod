@@ -91,7 +91,7 @@ END Delete;
 PROCEDURE Replace*(IN src: ARRAY OF CHAR;
     pos: INTEGER; VAR dst: ARRAY OF CHAR);
 BEGIN
-  Delete(dst, pos, pos + Length(src));
+  Delete(dst, pos, Length(src));
   Insert(src, pos, dst)
 END Replace;
 

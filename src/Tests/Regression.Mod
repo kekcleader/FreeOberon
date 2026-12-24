@@ -49,9 +49,12 @@ END TestRandom;
 
 PROCEDURE TestStrings;
 VAR s: ARRAY 6 OF CHAR;
+  t: ARRAY 10 OF CHAR;
 BEGIN
   s := 'abcde'; Strings.Insert('XY', 1, s);
-  Check((s[5] = 0X) & (s = 'aXYbc'), 'Strings.Insert: tail does not fit')
+  Check((s[5] = 0X) & (s = 'aXYbc'), 'Strings.Insert: tail does not fit');
+  t := 'abcdefgh'; Strings.Replace('XY', 3, t);
+  Check(t = 'abcXYfgh', 'Strings.Replace: in the middle')
 END TestStrings;
 
 (** Every character must survive encoding and decoding, in arrays without
