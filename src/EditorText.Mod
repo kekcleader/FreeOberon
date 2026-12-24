@@ -236,25 +236,34 @@ BEGIN L := t.GetFirstSelLine();
 END AddIndent;
 
 PROCEDURE (t: Text) DeleteSelection*, NEW;
-VAR x0, x, y: INTEGER; L0, L: Line;
+VAR x0, x, y, room, removed: INTEGER; L0, L: Line;
 BEGIN
   IF t.selected THEN
     L := t.GetFirstSelLine();
     L0 := L; y := t.selT;
     WHILE y < t.selB DO L := L.next; INC(y) END;
-    L0.next := L.next;
-    IF L.next = NIL THEN t.last := L0
-    ELSE L.next.prev := L0 END;
+    room := LEN(L0.s) - 1 - t.selL; (* For the rest of the last line *)
+    IF (L = L0) OR (L.len - t.selR <= room) THEN removed := t.selB - t.selT;
+      L0.next := L.next;
+      IF L.next = NIL THEN t.last := L0
+      ELSE L.next.prev := L0 END;
 
-    x0 := t.selL; x := t.selR;
-    WHILE L.s[x] # 0X
-    DO L0.s[x0] := L.s[x]; INC(x0); INC(x) END;
-    L0.s[x0] := 0X; L0.len := x0;
+      x0 := t.selL; x := t.selR;
+      WHILE L.s[x] # 0X
+      DO L0.s[x0] := L.s[x]; INC(x0); INC(x) END;
+      L0.s[x0] := 0X; L0.len := x0; L0.lineEndLen := L.lineEndLen
+    ELSE (* Take what fits, the line is continued in the last one *)
+      removed := t.selB - t.selT - 1;
+      FOR x := 0 TO room - 1 DO L0.s[t.selL + x] := L.s[t.selR + x] END;
+      L0.len := t.selL + room; L0.s[L0.len] := 0X; L0.lineEndLen := 0;
+      L.Delete(0, t.selR + room);
+      L0.next := L; L.prev := L0
+    END;
 
     t.cur := L0; t.y := t.selT; t.x := t.selL;
     IF (t.scrY >= t.selT) & (t.scrY <= t.selB) THEN
       t.scrFirst := t.cur; t.scrY := t.y
-    ELSIF t.scrY > t.selB THEN DEC(t.scrY, t.selB - t.selT)
+    ELSIF t.scrY > t.selB THEN DEC(t.scrY, removed)
     END;
     t.selected := FALSE;
     t.changed := TRUE
