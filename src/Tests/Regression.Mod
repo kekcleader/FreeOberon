@@ -49,6 +49,27 @@ BEGIN
   Check((b = 7) & ~r.eof, 'Files.Read: file that is deleted')
 END TestDeletedFile;
 
+(** A file that is opened in the program can be renamed, also into a name
+    of another opened file *)
+PROCEDURE TestRenamedFile;
+CONST name = 'Regression.tmp';
+  name2 = 'Regression2.tmp';
+VAR F, G: Files.File;
+  r: Files.Rider;
+  res: INTEGER;
+BEGIN
+  F := Files.New(name); Files.Set(r, F, 0); Files.Write(r, 1);
+  Files.Register(F);
+  G := Files.New(name2); Files.Set(r, G, 0); Files.Write(r, 2);
+  Files.Write(r, 2); Files.Register(G);
+  res := -1; Files.Rename(name, name2, res);
+  Check(res = 0, 'Files.Rename: file that is opened');
+  Check(Files.Old(name) = NIL, 'Files.Rename: no file with the old name');
+  F := Files.Old(name2);
+  Check((F # NIL) & (Files.Length(F) = 1), 'Files.Rename: the new name');
+  Files.Delete(name2, res)
+END TestRenamedFile;
+
 PROCEDURE TestFiles;
 VAR x: SYSTEM.INT64;
   i: INTEGER;
@@ -57,7 +78,7 @@ BEGIN x := 1;
     CheckLInt(x); CheckLInt(-x); CheckLInt(x - 1);
     IF i < 62 THEN x := x * 2 END
   END;
-  TestDeletedFile
+  TestDeletedFile; TestRenamedFile
 END TestFiles;
 
 PROCEDURE TestInt;

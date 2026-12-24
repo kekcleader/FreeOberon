@@ -719,18 +719,12 @@ BEGIN
   END
 END Delete;
 
-(** Renames a file with the name `old` to `new`.
-     Sets `res` to 0 on success, non-0 on error.
-     `res = 2` means file not found.
-     IMPORTANT! It uses SearchPath to find the specified file.
-%RU Переименовывает файл с именем `old` в `new`.
-     Устанавливает `res` в 0 при успехе, не-0 при ошибке.
-     `res = 2` означает, что файл не найден.
-     ВАЖНО! Для поиска указанного файла используется SearchPath. *)
-PROCEDURE Rename*(IN old, new: ARRAY OF CHAR; VAR res: INTEGER);
+(* Renames a file that is not opened in this program. See Rename *)
+PROCEDURE RenameClosed(IN old, new: ARRAY OF CHAR; VAR res: INTEGER);
 VAR n: INTEGER;
   fdold, fdnew: Platform.FileHandle;
   error, ignore: Platform.ErrorCode;
+  moved: BOOLEAN;
   oldidentity, newidentity: Platform.FileIdentity;
   buf, old2, new2: ARRAY 4096 OF SHORTCHAR;
 BEGIN
@@ -738,12 +732,12 @@ BEGIN
   error := Platform.IdentifyByName(old2, oldidentity);
   IF error = 0 THEN
     error := Platform.IdentifyByName(new2, newidentity);
-    IF (error # 0) & ~Platform.SameFile(oldidentity, newidentity) THEN
-      Delete(new, error) (* work around stale nfs handles *)
+    IF (error = 0) & ~Platform.SameFile(oldidentity, newidentity) THEN
+      (* The file that has the new name is replaced. If it is opened in this
+         program, it is first moved away as a temporary file *)
+      moved := Deregister(new)
     END;
     error := Platform.RenameFile(old2, new2);
-    (* TODO, if we already have a FileDesc for old, it ought to be updated
-       with the new workname. *)
     IF ~Platform.DifferentFilesystems(error) THEN
       res := error;
       RETURN
@@ -777,6 +771,35 @@ BEGIN
     END
   ELSE res := 2 (* old file not found *)
   END
+END RenameClosed;
+
+(** Renames a file with the name `old` to `new`.
+     Sets `res` to 0 on success, non-0 on error.
+     `res = 2` means file not found.
+     IMPORTANT! It uses SearchPath to find the specified file.
+%RU Переименовывает файл с именем `old` в `new`.
+     Устанавливает `res` в 0 при успехе, не-0 при ошибке.
+     `res = 2` означает, что файл не найден.
+     ВАЖНО! Для поиска указанного файла используется SearchPath. *)
+PROCEDURE Rename*(IN old, new: ARRAY OF CHAR; VAR res: INTEGER);
+VAR f: File;
+  error: Platform.ErrorCode;
+  identity: Platform.FileIdentity;
+  q: ARRAY 4096 OF SHORTCHAR;
+BEGIN f := NIL; Utf8.Encode(old, q);
+  IF Platform.IdentifyByName(q, identity) = 0 THEN f := files;
+    WHILE (f # NIL) & ~Platform.SameFile(f.identity, identity) DO
+      f := f.next
+    END
+  END;
+  IF f = NIL THEN RenameClosed(old, new, res)
+  ELSE (* The file is opened in this program. Platform.RenameFile requires
+          a closed file, so it is closed for the time of renaming *)
+    Close(f); error := Platform.CloseFile(f.fd);
+    RenameClosed(old, new, res);
+    IF res = 0 THEN f.workName := new$; Utf8.Encode(new, q) END;
+    Reopen(f, q)
+  END
 END Rename;
 
 (** Registers and saves a file on the storage media.
@@ -796,7 +819,7 @@ BEGIN
     ignore := Deregister(f.registerName);
     errcode := Platform.CloseFile(f.fd);
     IF errcode = 0 THEN (* Platform.RenameFile requires a closed file *)
-      Rename(f.workName, f.registerName, errcode);
+      RenameClosed(f.workName, f.registerName, errcode);
       IF errcode = 0 THEN Utf8.Encode(f.registerName, q);
         errcode := Platform.OldRW(q, f.fd);
         IF errcode = 0 THEN f.workName := f.registerName;
