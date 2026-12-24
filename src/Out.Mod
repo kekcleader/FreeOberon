@@ -11,7 +11,8 @@ MODULE Out;
     переполнение, при вызове процедур Flush или Ln, а также при завершении
     программы. *)
 
-IMPORT SYSTEM, Heap, Platform, U := Utf8, Reals;
+IMPORT SYSTEM, Heap, Platform, U := Utf8, Reals,
+  Kernel; (* Reports the reason when a program is terminated by an error *)
 
 TYPE
   SHORTINT = SYSTEM.INT16; INTEGER = SYSTEM.INT32; HUGEINT = SYSTEM.INT64;
