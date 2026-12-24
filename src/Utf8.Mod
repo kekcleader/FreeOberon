@@ -8,29 +8,47 @@ TYPE
 VAR
   Done-: BOOLEAN; (** TRUE on successful operation, FALSE on error *)
 
-(** Convert UTF-8 string `in` to a UTF-16 string `out` *)
+(** Decodes the UTF-8 character that starts at `in[i]`, puts its code in `val`
+    and moves `i` past it. Returns FALSE if the byte sequence is not valid *)
+PROCEDURE Next(IN in: ARRAY OF SHORTCHAR; VAR i: INTEGER;
+    OUT val: INTEGER): BOOLEAN;
+VAR n, min: INTEGER; (* Number of continuation bytes; least allowed code *)
+BEGIN val := ORD(in[i]); INC(i); n := 0; min := 0;
+  IF val >= 80H THEN
+    IF val DIV 32 = 6 THEN val := val MOD 32; n := 1; min := 80H
+    ELSIF val DIV 16 = 14 THEN val := val MOD 16; n := 2; min := 800H
+    ELSIF val DIV 8 = 30 THEN val := val MOD 8; n := 3; min := 10000H
+    ELSE RETURN FALSE
+    END
+  END;
+  WHILE n # 0 DO
+    IF (i = LEN(in)) OR (ORD(in[i]) DIV 64 # 2) THEN RETURN FALSE END;
+    val := val * 64 + ORD(in[i]) MOD 64; INC(i); DEC(n)
+  END;
+  RETURN (min <= val) & (val <= 10FFFFH)
+END Next;
+
+(** Convert UTF-8 string `in` to a UTF-16 string `out`.
+     Done is set to FALSE if `out` is too short (then it holds the characters
+    that fit) or if `in` is not valid UTF-8 (then its bytes are copied to `out`
+    without conversion) *)
 PROCEDURE Decode*(IN in: ARRAY OF SHORTCHAR; OUT out: ARRAY OF CHAR);
-VAR i, j, val, lim: INTEGER; c: SHORTCHAR;
-BEGIN Done := TRUE; c := in[0]; i := 1; j := 0; lim := LEN(out) - 1;
-  WHILE Done & (i < LEN(in)) & (c # 0X) & (j < lim) DO
-    IF c < 80X THEN out[j] := c; INC(j)
-    ELSIF (c < 0E0X) & (i < LEN(in) - 2) THEN val := ORD(c) - 192;
-      IF val < 0 THEN out := in$; Done := FALSE END;
-      c := in[i]; INC(i); val := val * 64 + ORD(c) - 128;
-      IF (c < 80X) OR (c >= 0E0X) THEN out := in$; Done := FALSE END;
-      out[j] := CHR(val); INC(j)
-    ELSIF (c < 0F0X) & (i < LEN(in) - 3) THEN val := ORD(c) - 224;
-      c := in[i]; INC(i); val := val * 64 + ORD(c) - 128;
-      IF (c < 80X) OR (c >= 0E0X) THEN out := in$; Done := FALSE END;
-      c := in[i]; INC(i); val := val * 64 + ORD(c) - 128;
-      IF (c < 80X) OR (c >= 0E0X) THEN out := in$; Done := FALSE END;
-      out[j] := CHR(val); INC(j)
-    ELSE out := in$; Done := FALSE
-    END;
-    c := in[i]; INC(i)
+VAR i, j, val, lim: INTEGER;
+BEGIN Done := TRUE; i := 0; j := 0; lim := LEN(out) - 1;
+  WHILE Done & (i < LEN(in)) & (in[i] # 0X) & (j < lim) DO
+    IF ~Next(in, i, val) THEN Done := FALSE; i := 0; j := 0;
+      WHILE (i < LEN(in)) & (in[i] # 0X) & (j < lim) DO
+        out[j] := in[i]; INC(i); INC(j)
+      END
+    ELSIF val < 10000H THEN out[j] := CHR(val); INC(j)
+    ELSIF j < lim - 1 THEN DEC(val, 10000H);
+      out[j] := CHR(0D800H + val DIV 400H); INC(j);
+      out[j] := CHR(0DC00H + val MOD 400H); INC(j)
+    ELSE Done := FALSE
+    END
   END;
   out[j] := 0X;
-  IF c # 0X THEN Done := FALSE END
+  IF (i < LEN(in)) & (in[i] # 0X) THEN Done := FALSE END
 END Decode;
 
 (** Converts at most `inLen` first characters of UTF-16 string `in` to a
@@ -44,12 +62,21 @@ BEGIN Done := TRUE; i := 0; j := 0; lim := LEN(out) - 1;
   IF inLen < 0 THEN inLen := LEN(in) END;
   WHILE Done & (i # inLen) & (in[i] # 0X) & (j < lim) DO
     val := ORD(in[i]); INC(i);
+    IF (val DIV 400H = 36H) & (i # inLen) & (ORD(in[i]) DIV 400H = 37H) THEN
+      (* UTF-16 pair *)
+      val := (val MOD 400H) * 400H + ORD(in[i]) MOD 400H + 10000H; INC(i)
+    END;
     IF val < 128 THEN
       out[j] := SHORT(CHR(val)); INC(j)
     ELSIF (val < 2048) & (j < lim - 1) THEN
       out[j] := SHORT(CHR(val DIV 64 + 192)); INC(j);
       out[j] := SHORT(CHR(val MOD 64 + 128)); INC(j)
-    ELSIF j < lim - 2 THEN
+    ELSIF (val >= 10000H) & (j < lim - 3) THEN
+      out[j] := SHORT(CHR(val DIV 40000H + 240)); INC(j);
+      out[j] := SHORT(CHR(val DIV 4096 MOD 64 + 128)); INC(j);
+      out[j] := SHORT(CHR(val DIV 64 MOD 64 + 128)); INC(j);
+      out[j] := SHORT(CHR(val MOD 64 + 128)); INC(j)
+    ELSIF (val < 10000H) & (j < lim - 2) THEN
       out[j] := SHORT(CHR(val DIV 4096 + 224)); INC(j); 
       out[j] := SHORT(CHR(val DIV 64 MOD 64 + 128)); INC(j);
       out[j] := SHORT(CHR(val MOD 64 + 128)); INC(j)
