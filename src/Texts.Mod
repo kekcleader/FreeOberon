@@ -175,8 +175,8 @@ BEGIN
   END
 END SplitPiece;
 
-(** Saves piece of text `T` from `beg` (inclusive) to `end` (exclusive) to
-    buffer `B`. The previous content of `B` is deleted *)
+(** Adds piece of text `T` from `beg` (inclusive) to `end` (exclusive) to
+    the end of buffer `B` *)
 PROCEDURE Save*(T: Text; beg, end: INTEGER; B: Buffer);
 VAR p, q, qb, qe: Piece; org: INTEGER;
 BEGIN
