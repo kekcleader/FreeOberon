@@ -978,21 +978,44 @@ BEGIN i := 0; ReadChar(R, ch);
   x[i] := 0X
 END ReadString;
 
-(** Reads bytes from a file until the first 0X, 0AX or 0DX byte,
-    puts all in `x` (except the last byte).
+(** Reads a line of bytes from a file and puts it in `x` without the bytes
+    that end it.
+     A line is ended by the byte 0AX, by the bytes 0DX 0AX, by the byte 0DX,
+    by the byte 0X or by the end of the file. If the line does not fit in
+    `x`, the rest of it is read, but is not put in `x`.
+     `R.eof` becomes TRUE only if there was nothing to read, so all lines of
+    a file, including a last line without a line break, are read by:
+
+      Files.ReadLine(r, s);
+      WHILE ~r.eof DO ...; Files.ReadLine(r, s) END
+
      The rider `r` must have been set to a file using Set.
-%RU Считывает байты из файла до первого байта 0X, 0AX или 0DX,
-    помещает всё в `x` (кроме последнего байта).
+%RU Считывает из файла строку байтов и помещает её в `x` без байтов,
+    которыми она заканчивается.
+     Строка заканчивается байтом 0AX, байтами 0DX 0AX, байтом 0DX, байтом
+    0X или концом файла. Если строка не помещается в `x`, остаток
+    считывается, но в `x` не помещается.
+     `R.eof` становится TRUE, только если читать было нечего, поэтому все
+    строки файла, включая последнюю строку без перевода строки, читаются
+    циклом, приведённым выше.
      Бегунок `r` должен быть установлен на файл с помощью Set. *)
 PROCEDURE ReadLine*(VAR R: Rider; VAR x: ARRAY OF SHORTCHAR);
-VAR i: INTEGER; ch: SHORTCHAR; b: BOOLEAN;
-BEGIN i := 0; b := FALSE;
-  REPEAT
+VAR i: INTEGER; ch: SHORTCHAR;
+  any: BOOLEAN; (* Something was read *)
+BEGIN i := 0; any := FALSE; ReadShortChar(R, ch);
+  WHILE ~R.eof & (ch # 0X) & (ch # 0AX) & (ch # 0DX) DO any := TRUE;
+    IF i < LEN(x) - 1 THEN x[i] := ch; INC(i) END;
+    ReadShortChar(R, ch)
+  END;
+  x[i] := 0X;
+  IF R.eof THEN (* The end of the file ends the last line *)
+    IF any THEN R.eof := FALSE END
+  ELSIF ch = 0DX THEN (* 0DX 0AX is one line break *)
     ReadShortChar(R, ch);
-    IF ((ch = 0X) OR (ch = 0AX) OR (ch = 0DX)) THEN b := TRUE
-    ELSE x[i] := ch; INC(i)
+    IF R.eof THEN R.eof := FALSE
+    ELSIF ch # 0AX THEN Set(R, Base(R), Pos(R) - 1)
     END
-  UNTIL b
+  END
 END ReadLine;
 
 (** Reads one or more bytes from a file to decode a compact number

@@ -104,6 +104,29 @@ BEGIN
   Check((ORD(c) = 0D83DH) & (ORD(d) = 0DE00H), 'Files.ReadChar: above U+FFFF')
 END TestFileChars;
 
+PROCEDURE TestFileLines;
+VAR F: Files.File;
+  r: Files.Rider;
+  s: ARRAY 8 OF SHORTCHAR;
+  n: INTEGER;
+  ok: BOOLEAN;
+BEGIN (* Lines "ab", "", "c", "d" with different line breaks *)
+  F := Files.New(''); Files.Set(r, F, 0);
+  Files.Write(r, ORD('a')); Files.Write(r, ORD('b')); Files.Write(r, 0DH);
+  Files.Write(r, 0AH); Files.Write(r, 0AH); Files.Write(r, ORD('c'));
+  Files.Write(r, 0DH); Files.Write(r, ORD('d'));
+  Files.Set(r, F, 0); n := 0; ok := TRUE; Files.ReadLine(r, s);
+  WHILE ~r.eof & (n < 9) DO INC(n);
+    IF n = 1 THEN ok := ok & (s = 'ab')
+    ELSIF n = 2 THEN ok := ok & (s = '')
+    ELSIF n = 3 THEN ok := ok & (s = 'c')
+    ELSE ok := ok & (s = 'd')
+    END;
+    Files.ReadLine(r, s)
+  END;
+  Check(ok, 'Files.ReadLine: lines'); Check(n = 4, 'Files.ReadLine: count')
+END TestFileLines;
+
 PROCEDURE TestFiles;
 VAR x: SYSTEM.INT64;
   i: INTEGER;
@@ -112,7 +135,8 @@ BEGIN x := 1;
     CheckLInt(x); CheckLInt(-x); CheckLInt(x - 1);
     IF i < 62 THEN x := x * 2 END
   END;
-  TestDeletedFile; TestRenamedFile; TestFileStrings; TestFileChars
+  TestDeletedFile; TestRenamedFile; TestFileStrings; TestFileChars;
+  TestFileLines
 END TestFiles;
 
 PROCEDURE TestInt;
