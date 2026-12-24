@@ -58,7 +58,8 @@ BEGIN
   Strings.Extract('abcdefgh', 1, 5, s);
   Check(s = 'bcdef', 'Strings.Extract: result fills the array');
   s := 'old'; Strings.Extract('abcdefgh', -1, 2, s);
-  Check(s = 'ab', 'Strings.Extract: negative position')
+  Check(s = 'ab', 'Strings.Extract: negative position');
+  Check(Strings.Pos('bc', 'abc', -1) = 1, 'Strings.Pos: negative position')
 END TestStrings;
 
 (** Every character must survive encoding and decoding, in arrays without

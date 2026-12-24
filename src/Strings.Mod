@@ -143,16 +143,18 @@ END Copy;
 
 (** Returns the position of the first occurrence of `pat` in `s` after
     position `pos` (inclusive).
+     If pos < 0, the search starts at position 0.
      If pat is not found, returns -1.
 %RU Возвращает позицию первого вхождения `pat` в `s` после позиции `pos`
     (включительно).
+     Если pos < 0, поиск начинается с позиции 0.
      Если pat не найден, возвращает -1. *)
 PROCEDURE Pos*(IN pattern, s: ARRAY OF CHAR; pos: INTEGER): INTEGER;
 VAR n1, n2, i, j: INTEGER;
 BEGIN
   n1 := Length(s); n2 := Length(pattern);
   IF n2 = 0 THEN RETURN 0 END;
-  i := pos;
+  IF pos < 0 THEN i := 0 ELSE i := pos END;
   WHILE i <= n1 - n2 DO
     IF s[i] = pattern[0] THEN
       j := 1; WHILE (j < n2) & (s[i + j] = pattern[j]) DO INC(j) END;
