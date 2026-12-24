@@ -44,10 +44,14 @@ END TestFiles;
 PROCEDURE TestInt;
 VAR s: ARRAY 12 OF CHAR;
   short: ARRAY 4 OF CHAR;
+  n: INTEGER;
+  ok: BOOLEAN;
 BEGIN
   Int.Str(-2147483647 - 1, s);
   Check(s = '-2147483648', 'Int.Str: least integer');
-  Int.Str(1234, short); Check(short = '123', 'Int.Str: number does not fit')
+  Int.Str(1234, short); Check(short = '123', 'Int.Str: number does not fit');
+  ok := TRUE; n := Int.ValEx('4294967297', ok);
+  Check(~ok & (n = 0), 'Int.ValEx: number is too large')
 END TestInt;
 
 PROCEDURE TestRandom;

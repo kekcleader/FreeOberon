@@ -27,21 +27,33 @@ END Str;
 
 (** Returns the contents of string `s` converted to an integer. Sets `ok` to
     TRUE if `s` contains a valid representation of an integer number,
-    otherwise sets `ok` to FALSE and returns 0
+    otherwise sets `ok` to FALSE and returns 0.
+     A valid representation consists of decimal digits, before which there
+    may be a minus sign. The number must be in the range of type INTEGER.
 %RU Возвращает содержимое строки `s` в виде целого числа. Устанавливает `ok` в
     TRUE, если `s` содержит правильное представление целого числа, в противном
-    случае устанавливает `ok` в FALSE и возвращает 0 *)
+    случае устанавливает `ok` в FALSE и возвращает 0.
+     Правильное представление состоит из десятичных цифр, перед которыми
+    может стоять знак минус. Число должно быть в диапазоне типа INTEGER. *)
 PROCEDURE ValEx*(IN s: ARRAY OF CHAR; VAR ok: BOOLEAN): INTEGER;
-VAR i, n: INTEGER;
-  c: CHAR;
-  neg: BOOLEAN;
-BEGIN n := 0; c := s[0]; ok := FALSE;
-  IF c = '-' THEN neg := TRUE; i := 1; c := s[1] ELSE neg := FALSE; i := 0 END;
-  WHILE ('0' <= c) & (c <= '9') DO ok := TRUE;
-    n := n * 10 + ORD(c) - ORD('0');
-    INC(i); c := s[i]
+CONST least = -214748364; (* The least integer without its last digit, 8 *)
+VAR i, n, digit: INTEGER;
+  neg, fits: BOOLEAN;
+BEGIN n := 0; ok := FALSE; fits := TRUE;
+  IF s[0] = '-' THEN neg := TRUE; i := 1 ELSE neg := FALSE; i := 0 END;
+  (* The number is collected as a negative one, because the least integer
+     has no positive counterpart *)
+  WHILE ('0' <= s[i]) & (s[i] <= '9') DO ok := TRUE;
+    digit := ORD(s[i]) - ORD('0');
+    IF (n < least) OR (n = least) & (digit > 8) THEN fits := FALSE
+    ELSE n := n * 10 - digit
+    END;
+    INC(i)
   END;
-  IF s[i] # 0X THEN ok := FALSE; n := 0 ELSIF neg THEN n := -n END ;
+  IF ~neg & (n = MIN(INTEGER)) THEN fits := FALSE END;
+  IF ~ok OR ~fits OR (s[i] # 0X) THEN ok := FALSE; n := 0
+  ELSIF ~neg THEN n := -n
+  END ;
 RETURN n END ValEx;
 
 (** Returns the contents of string `s` converted to an integer. If `s`
