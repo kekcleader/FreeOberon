@@ -186,6 +186,17 @@ BEGIN
   s[254] := 0X; Check(Files.Old(s) = NIL, 'Files.Old, name of 254')
 END TestLongFileName;
 
+(* After a byte is read, eof is FALSE, whatever it was before *)
+PROCEDURE TestFileEof;
+VAR F: Files.File;
+  r, w: Files.Rider;
+  b: BYTE;
+BEGIN F := Files.New(''); Files.Set(r, F, 0); Files.Set(w, F, 0);
+  Files.Read(r, b); Check(r.eof, 'Files.Read: eof in an empty file');
+  Files.Write(w, 65); Files.Read(r, b);
+  Check((b = 65) & ~r.eof, 'Files.Read: eof after the file has grown')
+END TestFileEof;
+
 PROCEDURE TestFiles;
 VAR x: SYSTEM.INT64;
   i: INTEGER;
@@ -195,7 +206,7 @@ BEGIN x := 1;
     IF i < 62 THEN x := x * 2 END
   END;
   TestDeletedFile; TestRenamedFile; TestFileStrings; TestFileChars;
-  TestFileLines; TestLongFileName
+  TestFileLines; TestLongFileName; TestFileEof
 END TestFiles;
 
 PROCEDURE TestInt;

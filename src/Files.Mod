@@ -557,7 +557,8 @@ BEGIN
     Set(r, buf.f, r.org + offset); buf := r.buf; offset := r.offset
   END;
   IF (offset < buf.size) THEN
-    x := SYSTEM.VAL(BYTE, buf.data[offset]); r.offset := offset + 1
+    x := SYSTEM.VAL(BYTE, buf.data[offset]); r.offset := offset + 1;
+    r.eof := FALSE
   ELSIF r.org + offset < buf.f.len THEN
     Set(r, r.buf.f, r.org + offset);
     x := SYSTEM.VAL(BYTE, r.buf.data[0]); r.offset := 1
