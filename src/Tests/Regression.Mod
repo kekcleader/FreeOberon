@@ -1,9 +1,9 @@
 MODULE Regression;
-(** Checks for defects that were fixed in modules Files, Random, Strings
+(** Checks for defects that were fixed in modules Files, Int, Random, Strings
     and Utf8.
     Prints every failed check. Exit code is 1 if there were any.
      Usage: fob Regression.Mod, then run the program *)
-IMPORT Files, Out, Platform, Random, Strings, SYSTEM, Utf8;
+IMPORT Files, Int, Out, Platform, Random, Strings, SYSTEM, Utf8;
 
 TYPE SHORTCHAR = Utf8.SHORTCHAR;
 
@@ -40,6 +40,15 @@ BEGIN x := 1;
     IF i < 62 THEN x := x * 2 END
   END
 END TestFiles;
+
+PROCEDURE TestInt;
+VAR s: ARRAY 12 OF CHAR;
+  short: ARRAY 4 OF CHAR;
+BEGIN
+  Int.Str(-2147483647 - 1, s);
+  Check(s = '-2147483648', 'Int.Str: least integer');
+  Int.Str(1234, short); Check(short = '123', 'Int.Str: number does not fit')
+END TestInt;
 
 PROCEDURE TestRandom;
 BEGIN
@@ -123,7 +132,7 @@ BEGIN
 END TestUtf8;
 
 BEGIN failed := 0;
-  TestFiles; TestRandom; TestStrings; TestUtf8;
+  TestFiles; TestInt; TestRandom; TestStrings; TestUtf8;
   IF failed = 0 THEN Out.String('All checks passed'); Out.Ln
   ELSE Platform.ExitOS(1)
   END

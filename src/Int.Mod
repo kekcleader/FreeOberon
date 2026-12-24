@@ -3,26 +3,26 @@ MODULE Int;
 %RU Модуль для преобразования целых чисел в строку и из строки *)
 IMPORT Strings;
 
-(** Converts integer `n` to string `s`
-%RU Преобразует целое число `n` в строку `s` *)
+(** Converts integer `n` to string `s`.
+     If the size of s is not large enough to hold the number, the number is
+    cut at its end, the same way as strings are cut in module Strings.
+%RU Преобразует целое число `n` в строку `s`.
+     Если длина s недостаточна, чтобы вместить число, оно усекается с конца,
+    так же, как усекаются строки в модуле Strings. *)
 PROCEDURE Str*(n: INTEGER; VAR s: ARRAY OF CHAR);
-VAR i, j: INTEGER; tmp: CHAR; neg: BOOLEAN;
+VAR q: ARRAY 12 OF CHAR; (* Holds the longest number, -2147483648 *)
+  i, j: INTEGER;
+  neg: BOOLEAN;
 BEGIN
-  IF n = 0 THEN s := '0'
-  ELSIF n = MIN(LONGINT) THEN s := '-2147483648'
-  ELSE i := 0;
-    IF n < 0 THEN neg := TRUE; n := -n ELSE neg := FALSE END;
-    WHILE (n # 0) & (i # LEN(s) - 1) DO
-      s[i] := CHR(ORD('0') + n MOD 10);
-      n := n DIV 10; INC(i)
-    END;
-    IF neg & (i # LEN(s) - 1) THEN s[i] := '-'; INC(i) END;
-    s[i] := 0X; j := 0; DEC(i);
-    WHILE j < i DO
-      tmp := s[j]; s[j] := s[i]; s[i] := tmp;
-      INC(j); DEC(i)
-    END
-  END
+  IF n = MIN(INTEGER) THEN q := '-2147483648'; i := 0 (* -n does not exist *)
+  ELSE neg := n < 0; n := ABS(n); i := LEN(q) - 1; q[i] := 0X;
+    REPEAT DEC(i); q[i] := CHR(ORD('0') + n MOD 10); n := n DIV 10
+    UNTIL n = 0;
+    IF neg THEN DEC(i); q[i] := '-' END
+  END;
+  j := 0;
+  WHILE (q[i] # 0X) & (j < LEN(s) - 1) DO s[j] := q[i]; INC(i); INC(j) END;
+  s[j] := 0X
 END Str;
 
 (** Returns the contents of string `s` converted to an integer. Sets `ok` to
