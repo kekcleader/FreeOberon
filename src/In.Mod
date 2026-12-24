@@ -328,24 +328,31 @@ BEGIN i := 0; Char(c);
 END Name;
 
 (** Reads and puts in `x` a 32-bit real number (REAL) in format:
-     ["-"] digit {digit} [{digit} ["E" ("+" | "-") digit {digit}]].
+     ["-"] digit {digit} ["." {digit}] [("E" | "e" | "D") ["+" | "-"]
+    digit {digit}].
+     The number is a sequence of characters up to a space or the end of
+    the line. If it is not in this format or is too large, sets `Done` to
+    FALSE, see `Reals.LongVal`.
 %RU Считывает и помещает в `x` 32-битное вещественное число (REAL)
     согласно формату:
-     ["-"] digit {digit} [{digit} ["E" ("+" | "-") digit {digit}]]. *)
+     ["-"] цифра {цифра} ["." {цифра}] [("E" | "e" | "D") ["+" | "-"]
+    цифра {цифра}].
+     Число -- это последовательность литер до пробела или конца строки.
+    Если она не соответствует формату или число слишком велико, присваивает
+    `Done` значение FALSE, см. `Reals.LongVal`. *)
 PROCEDURE Real*(VAR x: SHORTREAL);
-VAR s: ARRAY 16 OF CHAR;
+VAR s: ARRAY 1024 OF CHAR;
 BEGIN StartAndSkip; Word(s);
   x := Reals.Val(s);
   IF ~Reals.Done THEN Done := FALSE END
 END Real;
 
-(** Reads and puts in `x` a 64-bit real number (LONGREAL) in format:
-     ["-"] digit {digit} [{digit} ["E" ("+" | "-") digit {digit}]].
+(** Reads and puts in `x` a 64-bit real number (LONGREAL) in the same
+    format as `Real`.
 %RU Считывает и помещает в `x` 64-битное вещественное число (LONGREAL)
-    согласно формату:
-     ["-"] digit {digit} [{digit} ["E" ("+" | "-") digit {digit}]]. *)
+    в том же формате, что и `Real`. *)
 PROCEDURE LongReal*(VAR x: REAL);
-VAR s: ARRAY 16 OF CHAR;
+VAR s: ARRAY 1024 OF CHAR;
 BEGIN StartAndSkip; Word(s);
   x := Reals.LongVal(s);
   IF ~Reals.Done THEN Done := FALSE END
