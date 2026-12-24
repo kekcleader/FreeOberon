@@ -957,7 +957,8 @@ BEGIN
   ELSE
     IF e.text.selected THEN e.text.DeleteSelection END;
     e.text.InsertChar(' ');
-    IF ODD(e.text.x MOD 2) THEN e.text.InsertChar(' ') END
+    IF ODD(e.text.x MOD 2) THEN e.text.InsertChar(' ') END;
+    IF e.text.y >= e.text.scrY + e.h - 2 THEN MoveScreenByLine(e, TRUE) END
   END;
   PrintText(e)
 END HandleTab;
@@ -1112,10 +1113,13 @@ BEGIN OV.WindowMouseMove(c, x, y, button)
 END EditorMouseMove;
 
 PROCEDURE EditorTextInput(c: OV.Control; ch: CHAR);
-BEGIN
-  IF c(Editor).text.selected THEN c(Editor).text.DeleteSelection END;
-  IF ch # 0X THEN c(Editor).text.InsertChar(ch);
-    c(Editor).text.selected := FALSE; PrintText(c(Editor))
+VAR e: Editor;
+BEGIN e := c(Editor);
+  IF e.text.selected THEN e.text.DeleteSelection END;
+  IF ch # 0X THEN e.text.InsertChar(ch);
+    (* A character typed at the end of a full line begins a new line *)
+    IF e.text.y >= e.text.scrY + e.h - 2 THEN MoveScreenByLine(e, TRUE) END;
+    e.text.selected := FALSE; PrintText(e)
   END
 END EditorTextInput;
 

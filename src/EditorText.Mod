@@ -367,13 +367,34 @@ BEGIN x := t.x; IF autoIndent THEN t.MaybeRemoveIndent END;
   t.x := spaces; INC(t.y); t.newLineCreated := TRUE; t.changed := TRUE
 END HandleEnter;
 
+(** Puts `ch` in front of the continuation of the current line, which is
+    full. The continuation is the next line, or a new line if there is
+    none or it is full too, see LineDesc.lineEndLen *)
+PROCEDURE (t: Text) PushToNextLine(ch: CHAR), NEW;
+VAR L, N: Line;
+BEGIN L := t.cur;
+  IF (L.lineEndLen = 0) & (L.next # NIL) & (L.next.len < LEN(L.s) - 1) THEN
+    L.next.InsertChar(ch, 0)
+  ELSE N := NewLine(); N.s[0] := ch; N.s[1] := 0X; N.len := 1;
+    N.lineEndLen := L.lineEndLen; L.lineEndLen := 0;
+    IF L.next # NIL THEN L.next.prev := N END;
+    N.next := L.next; N.prev := L; L.next := N;
+    IF t.last = L THEN t.last := N END;
+    IF t.scrY > t.y THEN INC(t.scrY) END
+  END
+END PushToNextLine;
+
 PROCEDURE (t: Text) InsertChar*(ch: CHAR), NEW;
-VAR tmp: INTEGER;
+VAR last: CHAR;
 BEGIN
   t.newLineCreated := FALSE;
-  tmp := t.cur.len;
-  t.cur.InsertChar(ch, t.x);
-  IF t.cur.len # tmp THEN INC(t.x) END;
+  IF t.cur.len < LEN(t.cur.s) - 1 THEN t.cur.InsertChar(ch, t.x); INC(t.x)
+  ELSIF t.x = t.cur.len THEN (* At the end of a full line *)
+    t.PushToNextLine(ch); t.cur := t.cur.next; t.x := 1; INC(t.y)
+  ELSE (* Inside a full line: its last character goes to the next line *)
+    DEC(t.cur.len); last := t.cur.s[t.cur.len]; t.cur.s[t.cur.len] := 0X;
+    t.PushToNextLine(last); t.cur.InsertChar(ch, t.x); INC(t.x)
+  END;
   t.changed := TRUE
 END InsertChar;
 
