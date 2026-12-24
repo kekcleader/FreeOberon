@@ -113,14 +113,18 @@ BEGIN
   t.changed := TRUE
 END RemoveLine;
 
-(** Combine this line with the next one by attaching it to this one
-%RU Объединить данную строку со следующей, прицепив её к данной *)
-PROCEDURE (t: Text) Combine2Lines(L: Line), NEW;
+(** Combine the current line with the next one by attaching it to this one
+%RU Объединить текущую строку со следующей, прицепив её к текущей *)
+PROCEDURE (t: Text) Combine2Lines, NEW;
 VAR i: INTEGER;
-BEGIN ASSERT(L.next # NIL, 101); i := 0;
+  L: Line;
+BEGIN L := t.cur; ASSERT(L.next # NIL, 101); i := 0;
   WHILE i <= L.next.len DO L.s[i + L.len] := L.next.s[i]; INC(i) END;
   INC(L.len, L.next.len);
   IF L.next = t.last THEN t.last := L END;
+  IF t.scrFirst = L.next THEN t.scrFirst := L; t.scrY := t.y
+  ELSIF t.scrY > t.y THEN DEC(t.scrY)
+  END;
   t.RemoveLine(L.next)
 END Combine2Lines;
 
@@ -239,6 +243,7 @@ BEGIN
     t.cur := L0; t.y := t.selT; t.x := t.selL;
     IF (t.scrY >= t.selT) & (t.scrY <= t.selB) THEN
       t.scrFirst := t.cur; t.scrY := t.y
+    ELSIF t.scrY > t.selB THEN DEC(t.scrY, t.selB - t.selT)
     END;
     t.selected := FALSE;
     t.changed := TRUE
@@ -254,7 +259,7 @@ BEGIN
   ELSIF t.cur.prev # NIL THEN (* Курсор в начале строки и перед ней есть ещё строка *)
     t.cur := t.cur.prev;
     DEC(t.y); t.x := t.cur.len;
-    t.Combine2Lines(t.cur);
+    t.Combine2Lines;
     t.changed := TRUE
   END
 END HandleBackspace;
@@ -268,7 +273,7 @@ BEGIN
     t.cur.Delete(t.x, 1);
     t.changed := TRUE
   ELSIF t.cur.next # NIL THEN (* Cursor at line end & this line is not last *)
-    t.Combine2Lines(t.cur)
+    t.Combine2Lines
   END
 END HandleDelete;
 
@@ -297,7 +302,9 @@ BEGIN x := t.x; IF autoIndent THEN t.MaybeRemoveIndent END;
     L.next := t.cur; L.prev := t.cur.prev;
     t.cur.prev := L;
     IF t.first = t.cur THEN t.first := L END;
-    IF t.scrFirst = t.cur THEN t.scrFirst := L END
+    IF t.scrFirst = t.cur THEN t.scrFirst := L
+    ELSIF t.scrY > t.y THEN INC(t.scrY)
+    END
   ELSE (* Середина или конец строки *)
     IF t.x = 0 THEN spaces := x END;
     IF autoIndent THEN
@@ -313,6 +320,7 @@ BEGIN x := t.x; IF autoIndent THEN t.MaybeRemoveIndent END;
     IF t.cur.next # NIL THEN t.cur.next.prev := L END;
     L.next := t.cur.next; L.prev := t.cur; t.cur.next := L;
     IF t.last = t.cur THEN t.last := L END;
+    IF t.scrY > t.y THEN INC(t.scrY) END;
     t.cur := L
   END;
   t.x := spaces; INC(t.y); t.newLineCreated := TRUE; t.changed := TRUE
@@ -345,7 +353,7 @@ END Insert;
 PROCEDURE (t: Text) Clear*, NEW;
 BEGIN t.cur := NewLine(); t.first := t.cur;
   t.last := t.cur; t.scrFirst := t.cur;
-  t.x := 0; t.y := 0;
+  t.x := 0; t.y := 0; t.scrY := 0;
   t.selected := FALSE;
   t.changed := TRUE;
   t.newLineCreated := FALSE
