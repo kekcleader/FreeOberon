@@ -374,7 +374,17 @@ void ErrorExit(PTSTR lpszFunction) {
     TEXT("%s failed with error %d: %s"),
     lpszFunction, dw, lpMsgBuf);
 
-  MessageBox(NULL, (LPCTSTR)lpDisplayBuf, TEXT("Error"), MB_OK);
+  // A program started in a console says it there, and does not wait
+  // for the user to close a window, which may never be seen.
+  // The message of the system already has a line break at the end.
+  HANDLE hStdErr = GetStdHandle(STD_ERROR_HANDLE);
+  DWORD dwWritten;
+  if (hStdErr != NULL && hStdErr != INVALID_HANDLE_VALUE) {
+    WriteFile(hStdErr, lpDisplayBuf, lstrlen((LPCTSTR)lpDisplayBuf),
+      &dwWritten, NULL);
+  } else {
+    MessageBox(NULL, (LPCTSTR)lpDisplayBuf, TEXT("Error"), MB_OK);
+  }
 
   LocalFree(lpMsgBuf);
   LocalFree(lpDisplayBuf);
