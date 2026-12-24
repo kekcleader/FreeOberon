@@ -177,11 +177,13 @@ END SplitPiece;
 
 (** Adds piece of text `T` from `beg` (inclusive) to `end` (exclusive) to
     the end of buffer `B`.
-     If `end` is after the end of the text, the end of the text is meant.
-    If `beg` is not less than `end`, nothing is added *)
+     If `beg` is before the beginning of the text or `end` is after its
+    end, the beginning or the end of the text is meant. If `beg` is not
+    less than `end`, nothing is added *)
 PROCEDURE Save*(T: Text; beg, end: INTEGER; B: Buffer);
 VAR p, q, qb, qe: Piece; org: INTEGER;
 BEGIN
+  IF beg < 0 THEN beg := 0 END;
   IF end > T.len THEN end := T.len END;
   IF beg < end THEN
     FindPiece(T, beg, org, p);
@@ -210,10 +212,14 @@ BEGIN p := SB.header; Q := DB.last;
   DB.last := Q; DB.len := DB.len + SB.len
 END Copy;
 
-(** Inserts the contents of buffer `B` into text `T` at position `pos` *)
+(** Inserts the contents of buffer `B` into text `T` at position `pos`.
+    The buffer becomes empty.
+     If `pos` is before the beginning of the text or after its end, the
+    beginning or the end of the text is meant *)
 PROCEDURE Insert*(T: Text; pos: INTEGER; B: Buffer);
 VAR pl, pr, p, qb, qe: Piece; org, end: INTEGER;
 BEGIN
+  IF pos < 0 THEN pos := 0 ELSIF pos > T.len THEN pos := T.len END;
   FindPiece(T, pos, org, p); SplitPiece(p, pos - org, pr);
   IF T.org >= org THEN T.org := org - p.prev.len; T.pce := p.prev END;
   pl := pr.prev; qb := B.header.next;
@@ -237,12 +243,13 @@ END Append;
 (** Copies a piece of text `T` from position `beg` (inclusive) to
     position `end` (exclusive) to buffer `B` and deletes this piece
     from text `T`. The previous content of `B` is deleted.
-     If `end` is after the end of the text, the end of the text is meant.
-    If `beg` is not less than `end`, the text is not changed and `B`
-    becomes empty *)
+     If `beg` is before the beginning of the text or `end` is after its
+    end, the beginning or the end of the text is meant. If `beg` is not
+    less than `end`, the text is not changed and `B` becomes empty *)
 PROCEDURE Delete*(T: Text; beg, end: INTEGER; B: Buffer);
 VAR pb, pe, pbr, per: Piece; orgb, orge: INTEGER;
 BEGIN
+  IF beg < 0 THEN beg := 0 END;
   IF end > T.len THEN end := T.len END;
   IF beg < end THEN
     FindPiece(T, beg, orgb, pb); SplitPiece(pb, beg - orgb, pbr);
@@ -265,6 +272,7 @@ END Delete;
 PROCEDURE ChangeColor*(T: Text; beg, end: INTEGER; col: INTEGER); (*!FIXME does nothing*)
 VAR pb, pe, p: Piece; org: INTEGER;
 BEGIN
+  IF beg < 0 THEN beg := 0 END;
   IF end > T.len THEN end := T.len END;
   IF beg < end THEN
     FindPiece(T, beg, org, p); SplitPiece(p, beg - org, pb);
@@ -277,15 +285,21 @@ END ChangeColor;
 (** Puts in `col` the color of a character in `T` at position `pos` *)
 PROCEDURE GetColor*(T: Text; pos: INTEGER; VAR col: INTEGER);
 VAR p: Piece; org: INTEGER;
-BEGIN FindPiece(T, pos, org, p); col := p.col
+BEGIN
+  IF pos < 0 THEN pos := 0 ELSIF pos > T.len THEN pos := T.len END;
+  FindPiece(T, pos, org, p); col := p.col
 END GetColor;
 
 (* ------------------ Access: Readers ------------------------- *)
 
-(** Initializes Reader `R` by setting it to position `pos` of text `T` *)
+(** Initializes Reader `R` by setting it to position `pos` of text `T`.
+     If `pos` is before the beginning of the text or after its end, the
+    beginning or the end of the text is meant *)
 PROCEDURE OpenReader*(VAR R: Reader; T: Text; pos: INTEGER);
 VAR p: Piece; org: INTEGER;
-BEGIN FindPiece(T, pos, org, p);
+BEGIN
+  IF pos < 0 THEN pos := 0 ELSIF pos > T.len THEN pos := T.len END;
+  FindPiece(T, pos, org, p);
   R.ref := p; R.org := org; R.off := pos - org; R.low := 0X;
   Files.Set(R.rider, p.f, p.off + R.off); R.eot := FALSE
 END OpenReader;

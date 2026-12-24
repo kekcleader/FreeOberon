@@ -423,6 +423,34 @@ BEGIN NEW(T); Texts.Open(T, ''); Texts.OpenWriter(W);
     'Texts.Write: after Texts.Delete to its buffer')
 END TestTextsWriterBuffer;
 
+(* Positions before the beginning of a text and after its end *)
+PROCEDURE TestTextsOutside;
+VAR T: Texts.Text;
+  W: Texts.Writer;
+  B: Texts.Buffer;
+  R: Texts.Reader;
+  ch: CHAR;
+BEGIN NEW(T); Texts.Open(T, ''); Texts.OpenWriter(W);
+  NEW(B); Texts.OpenBuf(B);
+  Texts.WriteString(W, 'abcd'); Texts.Append(T, W.buf);
+  Texts.Write(W, 'x'); Texts.Insert(T, 100, W.buf);
+  Texts.Write(W, 'y'); Texts.Insert(T, -100, W.buf);
+  Check(TextIs(T, 'yabcdx'), 'Texts.Insert: position outside the text');
+  Texts.OpenReader(R, T, 100); Texts.Read(R, ch);
+  Check(R.eot & (Texts.Pos(R) = 7), 'Texts.OpenReader: after the end');
+  Texts.OpenReader(R, T, -100); Texts.Read(R, ch);
+  Check((ch = 'y') & (Texts.Pos(R) = 1),
+    'Texts.OpenReader: before the beginning');
+  Texts.Save(T, -100, 2, B);
+  Check(B.len = 2, 'Texts.Save: from before the beginning');
+  Texts.Save(T, 100, 200, B);
+  Check(B.len = 2, 'Texts.Save: after the end');
+  Texts.Delete(T, -100, 1, B); Check(TextIs(T, 'abcdx') & (B.len = 1),
+    'Texts.Delete: from before the beginning');
+  Texts.Delete(T, 100, 200, B); Check(TextIs(T, 'abcdx') & (B.len = 0),
+    'Texts.Delete: after the end')
+END TestTextsOutside;
+
 (** The lengths and the positions in a text are in bytes of UTF-8 *)
 PROCEDURE TestTexts;
 VAR T: Texts.Text;
@@ -471,7 +499,7 @@ BEGIN NEW(T); Texts.Open(T, ''); Texts.OpenWriter(W);
   Check((S.class = Texts.String) & (S.len = 3), 'Texts.Scan: length of string');
   Texts.Scan(S);
   Check((S.class = Texts.Char) & (S.c = '-'), 'Texts.Scan: minus at the end');
-  TestTextsEnd; TestTextsEmpty; TestTextsWriterBuffer
+  TestTextsEnd; TestTextsEmpty; TestTextsWriterBuffer; TestTextsOutside
 END TestTexts;
 
 PROCEDURE TestAllCharacters;
