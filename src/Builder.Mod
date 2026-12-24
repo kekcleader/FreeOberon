@@ -297,14 +297,15 @@ END AppendArgument;*)
 PROCEDURE RunCommand(IN fname, mod: ARRAY OF CHAR; link, main, hasGraph: BOOLEAN;
     list: Module; onError: ErrorHandler): BOOLEAN;
 CONST bufLen = 20480;
+  cmdLen = 8192; (* cmd.exe of Windows takes at most 8191 characters *)
 VAR buf: ARRAY bufLen OF SHORTCHAR;
   v: Variant;
   p: Module;
   len, err, line, col, error: INTEGER;
   command: ARRAY 32 OF CHAR;
-  q: ARRAY 1024 OF SHORTCHAR;
+  q: ARRAY 3 * cmdLen OF SHORTCHAR; (* cmd in UTF-8 *)
   z: ARRAY 1024 OF CHAR;
-  cmd: ARRAY 1024 OF CHAR;
+  cmd: ARRAY cmdLen OF CHAR;
   s: ARRAY 256 OF CHAR;
   success, ok: BOOLEAN;
 BEGIN ok := TRUE; success := FALSE;
@@ -361,23 +362,27 @@ BEGIN ok := TRUE; success := FALSE;
     IF Config.debug THEN
       Out.String('Running command "'); Out.String(cmd); Out.Char('"'); Out.Ln
     END;
-    Utf8.Encode(cmd, q);
-
-    success := (Term.RunProcess(q, buf, bufLen, len, err) # 0) & (err = 0);
-    IF ~success & (onError # NIL) THEN
-      z := ''; line := 0; col := 0;
-      IF (len > 0) & (len < bufLen) THEN
-        IF buf[len - 1] = 0AX THEN buf[len - 1] := 0X ELSE buf[len] := 0X END;
-        Utf8.Decode(buf, z);
-        ParseErrors(z, fname, line, col, error)
-      ELSIF link THEN FoStrings.GetErrorStr(422, z)
-      ELSE FoStrings.GetErrorStr(421, z)
-      END;
-      IF z = '' THEN
-        s := ' Command returned '; Int.Append(err, s);
-        Strings.Append(' exit status ', s);
-        onError('', -1, -1, -1, s)
-      ELSE onError(fname, col, line, error, z)
+    IF Strings.Length(cmd) = cmdLen - 1 THEN (* cmd is full: it was cut *)
+      IF onError # NIL THEN
+        FoStrings.MakeErrorStr(424, z); onError('', -1, -1, 424, z)
+      END
+    ELSE Utf8.Encode(cmd, q);
+      success := (Term.RunProcess(q, buf, bufLen, len, err) # 0) & (err = 0);
+      IF ~success & (onError # NIL) THEN
+        z := ''; line := 0; col := 0;
+        IF (len > 0) & (len < bufLen) THEN
+          IF buf[len - 1] = 0AX THEN buf[len - 1] := 0X ELSE buf[len] := 0X END;
+          Utf8.Decode(buf, z);
+          ParseErrors(z, fname, line, col, error)
+        ELSIF link THEN FoStrings.GetErrorStr(422, z)
+        ELSE FoStrings.GetErrorStr(421, z)
+        END;
+        IF z = '' THEN
+          s := ' Command returned '; Int.Append(err, s);
+          Strings.Append(' exit status ', s);
+          onError('', -1, -1, -1, s)
+        ELSE onError(fname, col, line, error, z)
+        END
       END
     END
   END ;

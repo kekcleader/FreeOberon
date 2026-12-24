@@ -199,6 +199,7 @@
 421 "compilation failed"
 422 "linking failed"
 423 "execution failed"
+424 "the program has too many modules: command line is too long"
 
 menuFile "&File"
 menuNew "&New"
