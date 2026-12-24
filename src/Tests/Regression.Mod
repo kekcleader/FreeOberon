@@ -97,7 +97,8 @@ VAR F: Files.File;
   ok: BOOLEAN;
 BEGIN
   F := Files.New(''); Files.Set(r, F, 0);
-  Files.WriteChar(r, CHR(0D83DH)); Files.WriteChar(r, CHR(0DE00H)); (* U+1F600 *)
+  (* U+1F600 *)
+  Files.WriteChar(r, CHR(0D83DH)); Files.WriteChar(r, CHR(0DE00H));
   Files.Set(r, F, 0); Files.Read(r, b);
   Check((Files.Length(F) = 4) & (b = 0F0H), 'Files.WriteChar: above U+FFFF');
   F := Files.New(''); Files.Set(r, F, 0);
@@ -267,7 +268,8 @@ BEGIN NEW(T); Texts.Open(T, ''); Texts.OpenWriter(W);
   Texts.OpenReader(R, T, 0); Texts.Read(R, s[0]);
   Check((s[0] = '-') & (T.len = 11), 'Texts.WriteInt: the least integer');
   NEW(T); Texts.Open(T, '');
-  Texts.WriteString(W, '4294967297 -2147483648 876199.486518 3.5E-9 -0FFH 1.0E39 "abc" -');
+  Texts.WriteString(W, '4294967297 -2147483648 876199.486518 3.5E-9 ');
+  Texts.WriteString(W, '-0FFH 1.0E39 "abc" -');
   Texts.Append(T, W.buf); Texts.OpenScanner(S, T, 0);
   Texts.Scan(S); Check(S.class = Texts.Inval, 'Texts.Scan: too large integer');
   Texts.Scan(S);
