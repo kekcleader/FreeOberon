@@ -133,12 +133,17 @@ BEGIN r.isDir := FALSE; r.name[0] := 0X;
 END First;
 
 (** Starts reading directory contents from the beginning.
+     After `Close` opens the same directory again. If `First` failed,
+    there is nothing to read: `r.res` becomes 4 and `r.eod` is TRUE.
 %RU Перематывает бегунок так, что чтение записей в каталоге начинается
-    с самого начала. *)
+    с самого начала.
+     После `Close` снова открывает тот же каталог. Если `First` не удался,
+    читать нечего: `r.res` становится 4, а `r.eod` равен TRUE. *)
 PROCEDURE Rewind*(VAR r: Rec);
 BEGIN
   IF r.dir # 0 THEN rewinddir(r.dir); r.res := 0; r.eod := FALSE; Next(r)
-  ELSE First(r, r.path)
+  ELSIF r.path[0] # 0X THEN First(r, r.path)
+  ELSE r.res := 4; r.eod := TRUE
   END
 END Rewind;
 

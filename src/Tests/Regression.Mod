@@ -3,8 +3,8 @@ MODULE Regression;
     and Utf8.
     Prints every failed check. Exit code is 1 if there were any.
      Usage: fob Regression.Mod, then run the program *)
-IMPORT Args, Files, Int, Out, Platform, Random, Reals, Strings, SYSTEM, Texts,
-  Utf8;
+IMPORT Args, Dir, Files, Int, Out, Platform, Random, Reals, Strings, SYSTEM,
+  Texts, Utf8;
 
 TYPE SHORTCHAR = Utf8.SHORTCHAR;
 
@@ -156,6 +156,20 @@ BEGIN
   s := 'x'; Args.Get(Args.Count() + 1, s);
   Check(s = '', 'Args.Get: number after the last argument')
 END TestArgs;
+
+(** Dir.Rewind after Dir.First that failed must not list another folder *)
+PROCEDURE TestDir;
+VAR d: Dir.Rec;
+BEGIN
+  Dir.First(d, 'Regression no such folder');
+  Check(d.eod & (d.res # 0), 'Dir.First: no such folder');
+  Dir.Rewind(d);
+  Check(d.eod & (d.res # 0), 'Dir.Rewind: after Dir.First that failed');
+  Dir.Close(d);
+  Dir.First(d, '.'); Dir.Close(d); Dir.Rewind(d);
+  Check(~d.eod & (d.res = 0), 'Dir.Rewind: after Dir.Close');
+  Dir.Close(d)
+END TestDir;
 
 PROCEDURE TestFiles;
 VAR x: SYSTEM.INT64;
@@ -365,8 +379,8 @@ BEGIN
 END TestUtf8;
 
 BEGIN failed := 0;
-  TestArgs; TestFiles; TestInt; TestOut; TestRandom; TestReals; TestStrings;
-  TestTexts; TestUtf8;
+  TestArgs; TestDir; TestFiles; TestInt; TestOut; TestRandom; TestReals;
+  TestStrings; TestTexts; TestUtf8;
   IF failed = 0 THEN Out.String('All checks passed'); Out.Ln
   ELSE Platform.ExitOS(1)
   END
