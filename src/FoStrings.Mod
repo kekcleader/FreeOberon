@@ -74,7 +74,7 @@ VAR T: Texts.Text;
   fname: ARRAY 256 OF CHAR;
   key: ARRAY 64 OF CHAR;
 BEGIN
-  Clear;
+  Clear; nofstrings := 0;
   GetLangFname(lang, fname);
   NEW(T); Texts.Open(T, fname);
   Texts.OpenScanner(S, T, 0);
@@ -87,8 +87,7 @@ BEGIN
       END
     ELSIF (S.class = Texts.Name) & (S.len < LEN(key) - 1) THEN
       Strings.Copy(S.s, key); Texts.Scan(S);
-      IF (S.class = Texts.String) & (0 <= i) & (i < LEN(strings)) &
-         (S.len < LEN(strings[0].value) - 1)
+      IF (S.class = Texts.String) & (S.len < LEN(strings[0].value) - 1)
       THEN
         IF nofstrings < LEN(strings) THEN ok := TRUE;
           Strings.Copy(key, strings[nofstrings].key);
