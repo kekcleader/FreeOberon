@@ -24,7 +24,7 @@ IMPORT Term, FoStrings, Files, Utf8, Config, Func, Strings,
 TYPE
   Module* = POINTER TO ModuleDesc;
   ModuleDesc* = RECORD
-    s*: ARRAY 64 OF CHAR; (** Module name *)
+    s*: ARRAY 256 OF CHAR; (** Module name *)
     fname*: ARRAY 256 OF CHAR; (** Filename of module source *)
     libs*: ARRAY 4096 OF CHAR; (** String from speical comments *)
     foreign*: BOOLEAN; (** TRUE for bindings that do not produce a C-file *)
@@ -42,7 +42,7 @@ TYPE
 
   (** Chain of modules whose import lists are being read, innermost first *)
   Importer = POINTER TO RECORD
-    s: ARRAY 64 OF CHAR; (** Module name *)
+    s: ARRAY 256 OF CHAR; (** Module name *)
     up: Importer
   END;
 
