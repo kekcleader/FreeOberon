@@ -438,7 +438,7 @@ BEGIN ch := S.nextCh; i := 0;
     WHILE (ch # quot) & (ch >= ' ') & (i # LEN(S.s) - 1) DO
       S.s[i] := ch; INC(i); Read(S, ch)
     END;
-    S.s[i] := 0X; S.len := i + 1(*!FIXME why +1?*); Read(S, ch); S.class := String
+    S.s[i] := 0X; S.len := i; Read(S, ch); S.class := String
   ELSE
     IF ch = '-' THEN neg := TRUE; Read(S, ch) ELSE neg := FALSE END;
     IF ('0' <= ch) & (ch <= '9') THEN ScanNumber(S, ch, neg)

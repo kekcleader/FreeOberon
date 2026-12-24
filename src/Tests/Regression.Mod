@@ -241,7 +241,7 @@ BEGIN NEW(T); Texts.Open(T, ''); Texts.OpenWriter(W);
   Texts.OpenReader(R, T, 0); Texts.Read(R, s[0]);
   Check((s[0] = '-') & (T.len = 11), 'Texts.WriteInt: the least integer');
   NEW(T); Texts.Open(T, '');
-  Texts.WriteString(W, '4294967297 -2147483648 876199.486518 3.5E-9 -0FFH 1.0E39 -');
+  Texts.WriteString(W, '4294967297 -2147483648 876199.486518 3.5E-9 -0FFH 1.0E39 "abc" -');
   Texts.Append(T, W.buf); Texts.OpenScanner(S, T, 0);
   Texts.Scan(S); Check(S.class = Texts.Inval, 'Texts.Scan: too large integer');
   Texts.Scan(S);
@@ -256,6 +256,8 @@ BEGIN NEW(T); Texts.Open(T, ''); Texts.OpenWriter(W);
   Texts.Scan(S);
   Check((S.class = Texts.Int) & (S.i = -255), 'Texts.Scan: negative hex');
   Texts.Scan(S); Check(S.class = Texts.Inval, 'Texts.Scan: too large real');
+  Texts.Scan(S);
+  Check((S.class = Texts.String) & (S.len = 3), 'Texts.Scan: length of string');
   Texts.Scan(S);
   Check((S.class = Texts.Char) & (S.c = '-'), 'Texts.Scan: minus at the end')
 END TestTexts;
