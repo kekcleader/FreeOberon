@@ -68,34 +68,47 @@ BEGIN i := 0;
 RETURN (colon # 0) & (s[colon] = ':') & (i # colon + 1) & (s[i] = 0X)
 END IsVariant;
 
-PROCEDURE ParseArgs(VAR mainFname, lang, outFname: ARRAY OF CHAR);
-VAR i, count: INTEGER;
+(** Reads the arguments of the command line.
+     Returns 0 on success. Otherwise returns the number of an error and puts
+    in `arg` the argument that is wrong *)
+PROCEDURE ParseArgs(VAR mainFname, lang, outFname, arg: ARRAY OF CHAR): INTEGER;
+VAR i, count, res: INTEGER;
   s: ARRAY 4096 OF CHAR;
 BEGIN i := 1; count := Args.Count(); lang := 'en'; outFname[0] := 0X;
-  mainFname[0] := 0X; Builder.ClearVariants;
-  WHILE i <= count DO
+  mainFname[0] := 0X; arg[0] := 0X; res := 0; Builder.ClearVariants;
+  WHILE (i <= count) & (res = 0) DO
     Args.Get(i, s);
-    IF s = '--lang' THEN Args.Get(i + 1, lang); INC(i)
+    IF (s = '--lang') OR (s = '-o') OR (s = '--output') THEN
+      IF i = count THEN res := 407 (* No value after the option *)
+      ELSIF s = '--lang' THEN INC(i); Args.Get(i, lang)
+      ELSE INC(i); Args.Get(i, outFname)
+      END
     ELSIF s = '--debug' THEN Config.SetDebug(TRUE)
-    ELSIF (s = '-o') OR (s = '--output') THEN
-      IF i < count THEN INC(i); Args.Get(i, outFname) END
+    ELSIF s[0] = '-' THEN res := 408 (* Unknown option *)
     ELSIF IsVariant(s) THEN Builder.AddVariant(s)
+    ELSIF mainFname[0] # 0X THEN res := 406 (* Second source file *)
     ELSE Strings.Copy(s, mainFname)
     END;
+    IF res # 0 THEN Strings.Copy(s, arg) END;
     INC(i)
   END
-END ParseArgs;
+RETURN res END ParseArgs;
 
 PROCEDURE Do;
 VAR modules: Builder.Module;
   mainFname, modname, exename, errFname, lang, outFname: ARRAY 256 OF CHAR;
+  arg: ARRAY 256 OF CHAR;
   variant: ARRAY 128 OF CHAR;
   s: ARRAY 512 OF CHAR;
   errLine, errCol, res: INTEGER;
   foreign, ok: BOOLEAN;
 BEGIN ok := FALSE;
-  ParseArgs(mainFname, lang, outFname);
-  IF mainFname[0] = 0X THEN Usage
+  res := ParseArgs(mainFname, lang, outFname, arg);
+  IF res # 0 THEN
+    FoStrings.SetLang(lang); FoStrings.MakeErrorStr(res, s);
+    Strings.Append(': ', s); Strings.Append(arg, s);
+    BuildErrorCallback('', -1, -1, res, s)
+  ELSIF mainFname[0] = 0X THEN Usage
   ELSE
     FoStrings.SetLang(lang);
     Builder.SetWorkDir(mainFname);
