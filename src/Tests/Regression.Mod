@@ -70,6 +70,18 @@ BEGIN
   Files.Delete(name2, res)
 END TestRenamedFile;
 
+PROCEDURE TestFileStrings;
+VAR F: Files.File;
+  r: Files.Rider;
+  s: ARRAY 8 OF CHAR;
+BEGIN
+  F := Files.New(''); Files.Set(r, F, 0);
+  Files.WriteString(r, 'ab'); Files.WriteString(r, 'cd');
+  Check(Files.Length(F) = 6, 'Files.WriteString: 0X after the string');
+  Files.Set(r, F, 0); Files.ReadString(r, s);
+  Check(s = 'ab', 'Files.ReadString: what WriteString has written')
+END TestFileStrings;
+
 PROCEDURE TestFiles;
 VAR x: SYSTEM.INT64;
   i: INTEGER;
@@ -78,7 +90,7 @@ BEGIN x := 1;
     CheckLInt(x); CheckLInt(-x); CheckLInt(x - 1);
     IF i < 62 THEN x := x * 2 END
   END;
-  TestDeletedFile; TestRenamedFile
+  TestDeletedFile; TestRenamedFile; TestFileStrings
 END TestFiles;
 
 PROCEDURE TestInt;

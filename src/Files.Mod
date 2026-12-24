@@ -1011,8 +1011,10 @@ PROCEDURE WriteChar*(VAR R: Rider; c: CHAR);
 VAR i, L: INTEGER;
   q: ARRAY 5 OF SHORTCHAR;
 BEGIN
-  Utf8.EncodeChar(c, q, L); i := 0;
-  WHILE i # L DO Write(R, SYSTEM.VAL(BYTE, q[i])); INC(i) END
+  IF c = 0X THEN Write(R, 0) (* Utf8.EncodeChar gives no bytes for 0X *)
+  ELSE Utf8.EncodeChar(c, q, L); i := 0;
+    WHILE i # L DO Write(R, SYSTEM.VAL(BYTE, q[i])); INC(i) END
+  END
 END WriteChar;
 
 (** Writes SHORTINT `x` as two bytes to a file.
@@ -1115,8 +1117,9 @@ END WriteShortString;
      Файл не записывается на носитель сразу. *)
 PROCEDURE WriteString*(VAR R: Rider; IN x: ARRAY OF CHAR);
 VAR i: INTEGER;
-BEGIN i := -1;
-  REPEAT INC(i); WriteChar(R, x[i]) UNTIL (i = LEN(x)) OR (x[i] = 0X)
+BEGIN i := 0;
+  WHILE (i < LEN(x)) & (x[i] # 0X) DO WriteChar(R, x[i]); INC(i) END;
+  Write(R, 0)
 END WriteString;
 
 (** Writes INTEGER `x` as one or more bytes to a file in a compact number
