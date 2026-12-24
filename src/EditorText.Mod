@@ -226,43 +226,58 @@ BEGIN res := FALSE;
   END ;
 RETURN res END WholeLineSelected;
 
+(** TRUE if `L` continues the previous line, see LineDesc.lineEndLen *)
+PROCEDURE IsContinuation(L: Line): BOOLEAN;
+BEGIN RETURN (L.prev # NIL) & (L.prev.lineEndLen = 0)
+END IsContinuation;
+
+(** Removes up to 2 spaces at the start of every selected line, or of
+    the current line if nothing is selected *)
 PROCEDURE (t: Text) RemoveIndent*, NEW;
 VAR L: Line;
-  i, y, endY: INTEGER;
-BEGIN L := t.GetFirstSelLine(); y := t.selT; endY := t.selB;
-  IF t.selR = 0 THEN DEC(endY) END;
-  WHILE y <= endY DO
-    FOR i := 1 TO 2 DO
-      IF L.s[0] = ' ' THEN
-        L.Delete(0, 1);
-        IF (y = t.selT) & (t.selL # 0) THEN
-          DEC(t.selL);
-          IF t.y = t.selT THEN DEC(t.x) END
-        ELSIF (y = t.selB) & (t.selR # 0) THEN
-          DEC(t.selR);
-          IF (t.y # t.selT) & (t.y = t.selB) THEN DEC(t.x) END
-        END
+  y, endY, n: INTEGER;
+BEGIN
+  IF t.selected THEN L := t.GetFirstSelLine(); y := t.selT; endY := t.selB;
+    IF t.selR = 0 THEN DEC(endY) END
+  ELSE L := t.cur; y := t.y; endY := t.y
+  END;
+  WHILE y <= endY DO n := 0;
+    IF ~IsContinuation(L) THEN
+      WHILE (n # 2) & (L.s[0] = ' ') DO L.Delete(0, 1); INC(n) END
+    END;
+    IF n # 0 THEN t.changed := TRUE;
+      (* The selection and the cursor move with the text *)
+      IF t.selected & (y = t.selT) THEN
+        IF t.selL < n THEN t.selL := 0 ELSE DEC(t.selL, n) END
+      END;
+      IF t.selected & (y = t.selB) THEN
+        IF t.selR < n THEN t.selR := 0 ELSE DEC(t.selR, n) END
+      END;
+      IF y = t.y THEN
+        IF t.x < n THEN t.x := 0 ELSE DEC(t.x, n) END
       END
     END;
     L := L.next; INC(y)
   END
 END RemoveIndent;
 
+(** Adds 2 spaces at the start of every selected line. A line that is
+    empty or has no room for them is left as it is *)
 PROCEDURE (t: Text) AddIndent*, NEW;
 VAR L: Line;
-  i, y, endY: INTEGER;
-BEGIN L := t.GetFirstSelLine();
-  y := t.selT; endY := t.selB;
-  IF t.selR = 0 THEN DEC(endY) END;
-  WHILE y <= endY DO
-    FOR i := 1 TO 2 DO IF L.len # 0 THEN L.InsertChar(' ', 0) END END;
-    L := L.next; INC(y)
-  END;
-  INC(t.selL, 2);
-  IF t.selT = t.y THEN INC(t.x, 2) END;
-  IF t.selR # 0 THEN
-    INC(t.selR, 2);
-    IF (t.selT # t.y) & (t.selB = t.y) THEN INC(t.x, 2) END
+  y, endY: INTEGER;
+BEGIN
+  IF t.selected THEN L := t.GetFirstSelLine(); y := t.selT; endY := t.selB;
+    IF t.selR = 0 THEN DEC(endY) END;
+    WHILE y <= endY DO
+      IF (L.len # 0) & (L.len < LEN(L.s) - 2) & ~IsContinuation(L) THEN
+        L.InsertChar(' ', 0); L.InsertChar(' ', 0); t.changed := TRUE;
+        IF y = t.selT THEN INC(t.selL, 2) END;
+        IF y = t.selB THEN INC(t.selR, 2) END;
+        IF y = t.y THEN INC(t.x, 2) END
+      END;
+      L := L.next; INC(y)
+    END
   END
 END AddIndent;
 
