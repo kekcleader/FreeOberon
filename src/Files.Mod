@@ -943,23 +943,39 @@ BEGIN ReadBytes(R, b, 8);
 END ReadLReal;
 
 (** Reads bytes from a file until the first zero byte, puts all in `x`.
+     If the bytes do not fit in `x`, the rest of them is read, but is not
+    put in `x`.
      The rider `r` must have been set to a file using Set.
 %RU Считывает байты из файла до первого нулевого байта, помещает всё в `x`.
+     Если байты не помещаются в `x`, остаток считывается, но в `x`
+    не помещается.
      Бегунок `r` должен быть установлен на файл с помощью Set. *)
 PROCEDURE ReadShortString*(VAR R: Rider; VAR x: ARRAY OF SHORTCHAR);
 VAR i: INTEGER; ch: SHORTCHAR;
-BEGIN i := 0; (*!FIXME code from scratch*)
-  REPEAT ReadShortChar(R, ch); x[i] := ch; INC(i) UNTIL ch = 0X
+BEGIN i := 0; ReadShortChar(R, ch);
+  WHILE ch # 0X DO
+    IF i < LEN(x) - 1 THEN x[i] := ch; INC(i) END;
+    ReadShortChar(R, ch)
+  END;
+  x[i] := 0X
 END ReadShortString;
 
 (** Reads a file character by character until the first 0X, puts all in `x`.
+     If the characters do not fit in `x`, the rest of them is read, but is
+    not put in `x`.
      The rider `r` must have been set to a file using Set.
 %RU Считывает файл по одной литере до первой литеры 0X, помещает всё в `x`.
+     Если литеры не помещаются в `x`, остаток считывается, но в `x`
+    не помещается.
      Бегунок `r` должен быть установлен на файл с помощью Set. *)
 PROCEDURE ReadString*(VAR R: Rider; VAR x: ARRAY OF CHAR);
 VAR i: INTEGER; ch: CHAR;
-BEGIN i := 0; (*!FIXME code from scratch*)
-  REPEAT ReadChar(R, ch); x[i] := ch; INC(i) UNTIL ch = 0X
+BEGIN i := 0; ReadChar(R, ch);
+  WHILE ch # 0X DO
+    IF i < LEN(x) - 1 THEN x[i] := ch; INC(i) END;
+    ReadChar(R, ch)
+  END;
+  x[i] := 0X
 END ReadString;
 
 (** Reads bytes from a file until the first 0X, 0AX or 0DX byte,

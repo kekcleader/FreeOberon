@@ -74,12 +74,15 @@ PROCEDURE TestFileStrings;
 VAR F: Files.File;
   r: Files.Rider;
   s: ARRAY 8 OF CHAR;
+  short: ARRAY 2 OF CHAR;
 BEGIN
   F := Files.New(''); Files.Set(r, F, 0);
   Files.WriteString(r, 'ab'); Files.WriteString(r, 'cd');
   Check(Files.Length(F) = 6, 'Files.WriteString: 0X after the string');
   Files.Set(r, F, 0); Files.ReadString(r, s);
-  Check(s = 'ab', 'Files.ReadString: what WriteString has written')
+  Check(s = 'ab', 'Files.ReadString: what WriteString has written');
+  Files.Set(r, F, 0); Files.ReadString(r, short); Files.ReadString(r, s);
+  Check((short = 'a') & (s = 'cd'), 'Files.ReadString: short array')
 END TestFileStrings;
 
 (** A character above U+FFFF is four bytes in a file and two values of
