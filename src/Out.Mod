@@ -2,23 +2,26 @@ MODULE Out;
 (** Module Out provides a set of basic routines for formatted output of
     characters, numbers and strings. It assumes a standard output stream to
     which the symbols are written.
-     The output is buffered. The buffer is flushed when and overflow occurres
-    or when Flush or Ln are called.
+     The output is buffered. The buffer is flushed when an overflow occurs,
+    when Flush or Ln are called and when the program ends.
 %RU Модуль Out предоставляет набор базовых процедур для форматированного
     вывода литер, чисел и строк. Он предполагает наличие стандартного
     потока вывода, в который записываются литеры.
      Вывод осуществляется в буфер. Буфер очищается, когда происходит его
-    переполнение, а также при вызове процедур Flush или Ln. *)
+    переполнение, при вызове процедур Flush или Ln, а также при завершении
+    программы. *)
 
-IMPORT SYSTEM, Platform, U := Utf8, Reals;
+IMPORT SYSTEM, Heap, Platform, U := Utf8, Reals;
 
 TYPE
   SHORTINT = SYSTEM.INT16; INTEGER = SYSTEM.INT32; HUGEINT = SYSTEM.INT64;
   REAL = SYSTEM.REAL32; LONGREAL = SYSTEM.REAL64; CHAR = SYSTEM.CHAR16;
+  Anchor = POINTER TO RECORD END;
 
 VAR
   buf: ARRAY 128 OF CHAR;
   in: INTEGER;
+  anchor: Anchor; (* The finalizer of this object flushes the buffer *)
 
 (** Flushes the output buffer to the output device
 %RU Сбрасывает буфер вывода на устройство вывода *)
@@ -209,6 +212,12 @@ VAR s: ARRAY 256 OF CHAR;
 BEGIN Reals.LongStrFix(x, n, k, s); String(s)
 END LongRealFix;
 
+(* Called by the run-time system when the program ends *)
+PROCEDURE Finalize(o: SYSTEM.PTR);
+BEGIN Flush
+END Finalize;
+
 BEGIN
-  in := 0
+  in := 0;
+  NEW(anchor); Heap.RegisterFinalizer(anchor, Finalize)
 END Out.
