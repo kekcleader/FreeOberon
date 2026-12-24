@@ -45,8 +45,12 @@ RETURN seed MOD range END Int;
 (** Returns a random real number x, where 0 <= x < 1.
 %RU Возвращает случайное вещественное число x, где 0 <= x < 1. *)
 PROCEDURE Uniform*(): REAL;
-BEGIN NextRND
-RETURN FLT(seed - 1) * (1.0 / FLT(modulo - 1)) END Uniform;
+VAR x: REAL;
+BEGIN
+  REPEAT NextRND;
+    x := FLT(seed - 1) * (1.0 / FLT(modulo - 1))
+  UNTIL x < 1.0 (* FLT may round a large seed up, which gives exactly 1.0 *)
+RETURN x END Uniform;
 
 (** Initializes the randomization process using current time.
     This procedure is called automatically on module initialization
