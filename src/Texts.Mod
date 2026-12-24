@@ -283,22 +283,25 @@ END OpenReader;
     encoding is UTF-8.
      A character above U+FFFF is two values of type CHAR, a UTF-16 pair. Its
     first half is put in `ch`, and the next call puts its second half there.
-    The reader is advanced by the first of the two calls. *)
+    The reader is advanced by the first of the two calls.
+     At the end of the text 0X is put in `ch` and `R.eot` becomes TRUE.
+    The same is done by every call after that. *)
 PROCEDURE Read*(VAR R: Reader; VAR ch: CHAR);
 VAR pos: INTEGER;
 BEGIN
   IF R.low # 0X THEN ch := R.low; R.low := 0X
   ELSE R.col := R.ref.col;
-    IF R.ref.f = TrailerFile THEN ch := 0X; R.eot := TRUE; INC(R.off)
+    IF R.ref.f = TrailerFile THEN (* The reader stays at the end *)
+      ch := 0X; R.eot := TRUE; R.off := 1
     ELSE pos := Files.Pos(R.rider); Files.ReadChar(R.rider, ch);
       IF (0D800X <= ch) & (ch <= 0DBFFX) THEN (* The pair is read whole *)
         Files.ReadChar(R.rider, R.low)
       END;
-      INC(R.off, Files.Pos(R.rider) - pos)
-    END;
-    IF R.off >= R.ref.len THEN
-      R.org := R.org + R.ref.len; R.ref := R.ref.next; R.off := 0;
-      Files.Set(R.rider, R.ref.f, R.ref.off)
+      INC(R.off, Files.Pos(R.rider) - pos);
+      IF R.off >= R.ref.len THEN
+        R.org := R.org + R.ref.len; R.ref := R.ref.next; R.off := 0;
+        Files.Set(R.rider, R.ref.f, R.ref.off)
+      END
     END
   END
 END Read;

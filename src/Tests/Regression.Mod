@@ -356,6 +356,34 @@ END TestStrings;
 
 (** Every character must survive encoding and decoding, in arrays without
     any spare space *)
+(* TRUE if text `T` is the characters of `want` *)
+PROCEDURE TextIs(T: Texts.Text; want: ARRAY OF CHAR): BOOLEAN;
+VAR R: Texts.Reader;
+  ch: CHAR;
+  i: INTEGER;
+  ok: BOOLEAN;
+BEGIN Texts.OpenReader(R, T, 0); i := 0; ok := TRUE; Texts.Read(R, ch);
+  WHILE ok & ~R.eot DO ok := (want[i] # 0X) & (ch = want[i]);
+    INC(i); Texts.Read(R, ch)
+  END
+RETURN ok & (want[i] = 0X) & (ch = 0X) END TextIs;
+
+(* Reading goes on after the end of a text *)
+PROCEDURE TestTextsEnd;
+VAR T: Texts.Text;
+  W: Texts.Writer;
+  R: Texts.Reader;
+  ch: CHAR;
+  i: INTEGER;
+BEGIN NEW(T); Texts.Open(T, ''); Texts.OpenWriter(W);
+  Texts.WriteString(W, '12 34'); Texts.Append(T, W.buf);
+  Texts.OpenReader(R, T, 4); Texts.Read(R, ch); Texts.Read(R, ch);
+  Check(R.eot & (ch = 0X), 'Texts.Read: end of the text');
+  FOR i := 1 TO 3 DO Texts.Read(R, ch) END;
+  Check(R.eot & (ch = 0X) & (Texts.Pos(R) = 6),
+    'Texts.Read: after the end of the text')
+END TestTextsEnd;
+
 (** The lengths and the positions in a text are in bytes of UTF-8 *)
 PROCEDURE TestTexts;
 VAR T: Texts.Text;
@@ -403,7 +431,8 @@ BEGIN NEW(T); Texts.Open(T, ''); Texts.OpenWriter(W);
   Texts.Scan(S);
   Check((S.class = Texts.String) & (S.len = 3), 'Texts.Scan: length of string');
   Texts.Scan(S);
-  Check((S.class = Texts.Char) & (S.c = '-'), 'Texts.Scan: minus at the end')
+  Check((S.class = Texts.Char) & (S.c = '-'), 'Texts.Scan: minus at the end');
+  TestTextsEnd
 END TestTexts;
 
 PROCEDURE TestAllCharacters;
