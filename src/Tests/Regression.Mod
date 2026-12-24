@@ -1,0 +1,114 @@
+MODULE Regression;
+(** Checks for defects that were fixed in modules Files, Random and Utf8.
+    Prints every failed check. Exit code is 1 if there were any.
+     Usage: fob Regression.Mod, then run the program *)
+IMPORT Files, Out, Platform, Random, SYSTEM, Utf8;
+
+TYPE SHORTCHAR = Utf8.SHORTCHAR;
+
+VAR failed: INTEGER;
+
+PROCEDURE Check(ok: BOOLEAN; name: ARRAY OF CHAR);
+BEGIN
+  IF ~ok THEN INC(failed);
+    Out.String('FAILED: '); Out.String(name); Out.Ln
+  END
+END Check;
+
+PROCEDURE CheckLInt(x: SYSTEM.INT64);
+VAR F: Files.File;
+  r: Files.Rider;
+  y: SYSTEM.INT64;
+  b: BYTE;
+BEGIN
+  F := Files.New(''); Files.Set(r, F, 0);
+  Files.WriteLInt(r, x);
+  Files.Set(r, F, 0); Files.ReadLInt(r, y);
+  Check(x = y, 'Files.WriteLInt, Files.ReadLInt');
+  Files.Set(r, F, 0); Files.Read(r, b);
+  Check(b = x MOD 100H, 'Files.WriteLInt: least significant byte first');
+  Check(Files.Length(F) = 8, 'Files.WriteLInt: length')
+END CheckLInt;
+
+PROCEDURE TestFiles;
+VAR x: SYSTEM.INT64;
+  i: INTEGER;
+BEGIN x := 1;
+  FOR i := 0 TO 62 DO
+    CheckLInt(x); CheckLInt(-x); CheckLInt(x - 1);
+    IF i < 62 THEN x := x * 2 END
+  END
+END TestFiles;
+
+PROCEDURE TestRandom;
+BEGIN
+  Random.PutSeed(739806647); (* The next seed is the greatest one, 2^31 - 2 *)
+  Check(Random.Uniform() < 1.0, 'Random.Uniform < 1')
+END TestRandom;
+
+(** Every character must survive encoding and decoding, in arrays without
+    any spare space *)
+PROCEDURE TestAllCharacters;
+VAR w1, d1: ARRAY 2 OF CHAR;
+  w2, d2: ARRAY 3 OF CHAR;
+  s1: ARRAY 2 OF SHORTCHAR;
+  s2: ARRAY 3 OF SHORTCHAR;
+  s3: ARRAY 4 OF SHORTCHAR;
+  s4: ARRAY 5 OF SHORTCHAR;
+  n: INTEGER;
+  ok: BOOLEAN;
+BEGIN ok := TRUE;
+  FOR n := 1 TO 0FFFFH DO
+    w1[0] := CHR(n); w1[1] := 0X;
+    IF n < 80H THEN Utf8.Encode(w1, s1); ok := ok & Utf8.Done;
+      Utf8.Decode(s1, d1)
+    ELSIF n < 800H THEN Utf8.Encode(w1, s2); ok := ok & Utf8.Done;
+      Utf8.Decode(s2, d1)
+    ELSE Utf8.Encode(w1, s3); ok := ok & Utf8.Done;
+      Utf8.Decode(s3, d1)
+    END;
+    ok := ok & Utf8.Done & (d1[0] = w1[0]) & (d1[1] = 0X)
+  END;
+  Check(ok, 'Utf8: characters up to U+FFFF');
+  ok := TRUE;
+  FOR n := 0 TO 0FFFFFH DO
+    w2[0] := CHR(0D800H + n DIV 400H); w2[1] := CHR(0DC00H + n MOD 400H);
+    w2[2] := 0X;
+    Utf8.Encode(w2, s4); ok := ok & Utf8.Done & (ORD(s4[0]) DIV 8 = 30);
+    Utf8.Decode(s4, d2);
+    ok := ok & Utf8.Done & (d2[0] = w2[0]) & (d2[1] = w2[1]) & (d2[2] = 0X)
+  END;
+  Check(ok, 'Utf8: characters from U+10000')
+END TestAllCharacters;
+
+PROCEDURE CheckInvalid(a, b, c, d: INTEGER; name: ARRAY OF CHAR);
+VAR s: ARRAY 5 OF SHORTCHAR;
+  w: ARRAY 8 OF CHAR;
+BEGIN
+  s[0] := Utf8.ShortChr(a); s[1] := Utf8.ShortChr(b);
+  s[2] := Utf8.ShortChr(c); s[3] := Utf8.ShortChr(d); s[4] := 0X;
+  Utf8.Decode(s, w);
+  Check(~Utf8.Done & (ORD(w[0]) = a) & (ORD(w[1]) = b), name)
+END CheckInvalid;
+
+PROCEDURE TestUtf8;
+VAR s: ARRAY 5 OF SHORTCHAR;
+  w: ARRAY 3 OF CHAR;
+BEGIN
+  w[0] := CHR(0D83DH); w[1] := CHR(0DE00H); w[2] := 0X; (* U+1F600 *)
+  Utf8.Encode(w, s);
+  Check((ORD(s[0]) = 0F0H) & (ORD(s[1]) = 9FH) & (ORD(s[2]) = 98H) &
+    (ORD(s[3]) = 80H) & (s[4] = 0X), 'Utf8.Encode: bytes of U+1F600');
+  CheckInvalid(41H, 0D1H, 0, 0, 'Utf8.Decode: sequence is cut short');
+  CheckInvalid(0C0H, 80H, 0, 0, 'Utf8.Decode: overlong sequence');
+  CheckInvalid(80H, 41H, 0, 0, 'Utf8.Decode: unexpected continuation');
+  CheckInvalid(0F4H, 90H, 80H, 80H, 'Utf8.Decode: code above U+10FFFF');
+  TestAllCharacters
+END TestUtf8;
+
+BEGIN failed := 0;
+  TestFiles; TestRandom; TestUtf8;
+  IF failed = 0 THEN Out.String('All checks passed'); Out.Ln
+  ELSE Platform.ExitOS(1)
+  END
+END Regression.
