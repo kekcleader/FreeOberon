@@ -311,7 +311,9 @@ BEGIN
       END;
       INC(R.off, Files.Pos(R.rider) - pos);
       IF R.off >= R.ref.len THEN
-        R.org := R.org + R.ref.len; R.ref := R.ref.next;
+        REPEAT (* Pieces that are empty are passed too *)
+          R.org := R.org + R.ref.len; R.ref := R.ref.next
+        UNTIL R.ref.len # 0;
         R.off := 0; Files.Set(R.rider, R.ref.f, R.ref.off)
       END
     END

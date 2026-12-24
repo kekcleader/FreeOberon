@@ -384,11 +384,12 @@ BEGIN NEW(T); Texts.Open(T, ''); Texts.OpenWriter(W);
     'Texts.Read: after the end of the text')
 END TestTextsEnd;
 
-(* Empty ranges of a text *)
+(* Empty ranges of a text and an empty piece in it *)
 PROCEDURE TestTextsEmpty;
 VAR T: Texts.Text;
   W: Texts.Writer;
   B: Texts.Buffer;
+  s: ARRAY 8 OF CHAR;
   col: INTEGER;
 BEGIN NEW(T); Texts.Open(T, ''); Texts.OpenWriter(W);
   NEW(B); Texts.OpenBuf(B);
@@ -400,7 +401,12 @@ BEGIN NEW(T); Texts.Open(T, ''); Texts.OpenWriter(W);
   Texts.Insert(T, 1, B);
   Check(TextIs(T, 'abcd') & (T.len = 4), 'Texts.Delete: empty range');
   Texts.ChangeColor(T, 1, 1, 5); Texts.GetColor(T, 0, col);
-  Check(col = 0, 'Texts.ChangeColor: empty range')
+  Check(col = 0, 'Texts.ChangeColor: empty range');
+  (* The first half of a UTF-16 pair makes an empty piece *)
+  Texts.Write(W, 0D83DX); Texts.Insert(T, 2, W.buf);
+  Texts.Write(W, 0DE00X); Texts.Append(T, W.buf);
+  s := 'abcd'; s[4] := 0D83DX; s[5] := 0DE00X; s[6] := 0X;
+  Check(TextIs(T, s), 'Texts.Read: empty piece in a text')
 END TestTextsEmpty;
 
 (** The lengths and the positions in a text are in bytes of UTF-8 *)
