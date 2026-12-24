@@ -72,7 +72,7 @@ PROCEDURE ParseArgs(VAR mainFname, lang, outFname: ARRAY OF CHAR);
 VAR i, count: INTEGER;
   s: ARRAY 4096 OF CHAR;
 BEGIN i := 1; count := Args.Count(); lang := 'en'; outFname[0] := 0X;
-  Builder.ClearVariants;
+  mainFname[0] := 0X; Builder.ClearVariants;
   WHILE i <= count DO
     Args.Get(i, s);
     IF s = '--lang' THEN Args.Get(i + 1, lang); INC(i)
@@ -91,22 +91,22 @@ VAR modules: Builder.Module;
   mainFname, modname, exename, errFname, lang, outFname, s: ARRAY 256 OF CHAR;
   errLine, errCol, res: INTEGER;
   foreign, ok: BOOLEAN;
-BEGIN
+BEGIN ok := FALSE;
   ParseArgs(mainFname, lang, outFname);
-  FoStrings.SetLang(lang);
-  Builder.SetWorkDir(mainFname);
-  Builder.GetModuleName(mainFname, modname);
-  modules := Builder.UsedModuleList(modname, mainFname,
-    errFname, errLine, errCol, foreign, res);
-  IF foreign THEN res := 402 END;
-  ok := FALSE;
-  IF res = 0 THEN
-    IF Builder.CompileAll(modules, exename, TRUE, BuildErrorCallback, outFname)
-    THEN ok := TRUE
-    END
+  IF mainFname[0] = 0X THEN Usage
   ELSE
-    FoStrings.MakeErrorStr(res, s);
-    BuildErrorCallback(errFname, -1, -1, 401, s)
+    FoStrings.SetLang(lang);
+    Builder.SetWorkDir(mainFname);
+    Builder.GetModuleName(mainFname, modname);
+    modules := Builder.UsedModuleList(modname, mainFname,
+      errFname, errLine, errCol, foreign, res);
+    IF foreign THEN res := 402 END;
+    IF res # 0 THEN
+      FoStrings.MakeErrorStr(res, s);
+      BuildErrorCallback(errFname, -1, -1, res, s)
+    ELSE ok := Builder.CompileAll(modules, exename, TRUE,
+        BuildErrorCallback, outFname)
+    END
   END;
   IF ~ok THEN Platform.ExitOS(1) END
 END Do;
