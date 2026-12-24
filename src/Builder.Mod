@@ -39,6 +39,12 @@ TYPE
     next: Variant
   END;
 
+  (** Chain of modules whose import lists are being read, innermost first *)
+  Importer = POINTER TO RECORD
+    s: ARRAY 64 OF CHAR; (** Module name *)
+    up: Importer
+  END;
+
   ErrorHandler* = PROCEDURE (IN fname: ARRAY OF CHAR;
     col, line, error: INTEGER; IN msg: ARRAY OF CHAR);
 
@@ -673,12 +679,20 @@ BEGIN
   END
 END AddUniqueToList;
 
-PROCEDURE UsedModuleList*(IN modname, fname: ARRAY OF CHAR;
-    VAR errFname: ARRAY OF CHAR; VAR errLine, errCol: INTEGER;
-    VAR foreign: BOOLEAN; VAR res: INTEGER): Module;
-VAR L, list, list2, p, mod: Module;
+PROCEDURE IsImporter(p: Importer; IN modname: ARRAY OF CHAR): BOOLEAN;
+BEGIN WHILE (p # NIL) & (p.s # modname) DO p := p.up END ;
+RETURN p # NIL END IsImporter;
+
+(** Adds to `L` everything the module imports and then the module itself.
+    Modules that are already in `L` are not read again.
+    Sets `res` to 403 if the import is cyclic *)
+PROCEDURE CollectModules(IN modname, fname: ARRAY OF CHAR; up: Importer;
+    VAR L: Module; VAR errFname: ARRAY OF CHAR; VAR errLine, errCol: INTEGER;
+    VAR foreign: BOOLEAN; VAR res: INTEGER);
+VAR p, mod: Module;
+  importer: Importer;
   varStr: ARRAY 64 OF CHAR;
-BEGIN L := NIL; res := 0(*OK*); foreign := FALSE;
+BEGIN res := 0(*OK*); foreign := FALSE;
   NEW(mod); mod.s := modname$; mod.fname := fname$;
   mod.foreign := FALSE; mod.next := NIL;
   IF IsSysModule(modname) THEN
@@ -693,24 +707,34 @@ BEGIN L := NIL; res := 0(*OK*); foreign := FALSE;
     p.foreign := FALSE; p.system := TRUE; GetSysLibs(p.s, p.libs);
     AddUniqueToList(p, L)
   ELSE
-    list := GetModuleInfo(mod, errLine, errCol, res);
-    p := list;
-    IF res = 0 THEN
-      WHILE (res = 0) & (p # NIL) DO
-        IF ~Includes(L, p.s) THEN
-          list2 := UsedModuleList(p.s, p.fname, errFname, errLine, errCol,
-            p.foreign, res);
-          AddUniqueToList(list2, L)
-        END;
-        p := p.next
-      END
-    ELSE Strings.Copy(fname, errFname)
+    NEW(importer); importer.s := modname$; importer.up := up;
+    p := GetModuleInfo(mod, errLine, errCol, res);
+    IF res # 0 THEN Strings.Copy(fname, errFname) END;
+    WHILE (res = 0) & (p # NIL) DO
+      IF IsImporter(importer, p.s) THEN
+        res := 403; Strings.Copy(fname, errFname)
+      ELSIF ~Includes(L, p.s) THEN
+        CollectModules(p.s, p.fname, importer, L, errFname, errLine, errCol,
+          p.foreign, res)
+      END;
+      p := p.next
     END
   END;
   IF res = 0 THEN AddUniqueToList(mod, L); foreign := mod.foreign END ;
-  Debug.String('UsedModuleList modname="'); Debug.String(modname);
+  Debug.String('CollectModules modname="'); Debug.String(modname);
   Debug.String('", fname="'); Debug.String(fname);
-  Debug.String('", res = '); Debug.Int(res); Debug.Ln ;
+  Debug.String('", res = '); Debug.Int(res); Debug.Ln
+END CollectModules;
+
+(** Returns the list of modules needed to build the given module, in the order
+    of compilation. The module itself is the last one *)
+PROCEDURE UsedModuleList*(IN modname, fname: ARRAY OF CHAR;
+    VAR errFname: ARRAY OF CHAR; VAR errLine, errCol: INTEGER;
+    VAR foreign: BOOLEAN; VAR res: INTEGER): Module;
+VAR L: Module;
+BEGIN L := NIL;
+  CollectModules(modname, fname, NIL, L, errFname, errLine, errCol,
+    foreign, res) ;
 RETURN L END UsedModuleList;
 
 BEGIN

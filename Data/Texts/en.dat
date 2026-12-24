@@ -189,6 +189,7 @@
 265 "unsupported string operation"
 400 "file not found"
 401 "file contains wrong module name"
+403 "cyclic import of modules"
 421 "compilation failed"
 422 "linking failed"
 423 "execution failed"
