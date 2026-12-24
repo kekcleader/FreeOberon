@@ -341,11 +341,19 @@ END Word;
     spaces but not other whitespaces (tabs, new lines etc.). The quotes can
     be single or double quotes. The string must begin and end with the same
     quotation marks.
+     If there is no string literal at the current position or it has no
+    closing quotation mark, sets `Done` to FALSE.
+     Then skips whitespaces until the next non-whitespace or a new line
+    character. Skips the new line character
 %RU Считывает строковый литерал и помещает его в `s`.
      Строковый литерал -- это заключенная в кавычки последовательность литер,
     которая может включать в себя пробелы, но не другие пробельные литеры
     (табуляции, новые строки и т. п.). Кавычки могут быть одинарные или
-    двойные. Строка должна начинаться и заканчиваться одинаковыми кавычками. *)
+    двойные. Строка должна начинаться и заканчиваться одинаковыми кавычками.
+     Если в текущей позиции нет строкового литерала или у него нет
+    закрывающей кавычки, присваивает `Done` значение FALSE.
+     Затем пропускает литеры до следующей непробельной литеры или литеры
+    новой строки. Пропускает символ новой строки *)
 PROCEDURE String*(VAR s: ARRAY OF CHAR);
 VAR i: INTEGER;
   q: CHAR; (* ' or " *)
@@ -359,8 +367,11 @@ BEGIN StartAndSkip; i := 0;
     IF (readState = ready) & (nextch = q) THEN ReadChar
     ELSE Done := FALSE
     END
+  ELSE Done := FALSE
   END;
-  s[i] := 0X
+  s[i] := 0X;
+  WHILE (readState = ready) & (nextch <= ' ') & (nextch # 0AX) DO ReadChar END;
+  IF (readState = ready) & (nextch = 0AX) THEN readState := pending END
 END String;
 
 (** Reads the name `s` at the current position according to the file name
