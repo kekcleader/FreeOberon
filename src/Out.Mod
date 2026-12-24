@@ -209,7 +209,7 @@ END RealFix;
     записываются пробелы.
      `k` -- количество цифр после запятой (которая выводится как точка). *)
 PROCEDURE LongRealFix*(x: LONGREAL; n, k: INTEGER);
-VAR s: ARRAY 256 OF CHAR;
+VAR s: ARRAY 1024 OF CHAR; (* The greatest number has 309 digits *)
 BEGIN Reals.LongStrFix(x, n, k, s); String(s)
 END LongRealFix;
 
