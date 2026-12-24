@@ -46,7 +46,7 @@ SHIFT
 REM Parse Module:Variant from %1
 FOR /F "tokens=1,2 delims=:" %%A IN ("%1") DO (
   IF EXIST "%FOBDIR%\Data\bin\Variants\%%A\%%B\%%A.o" (
-    SET VARIANT_OBJ=%VARIANT_OBJ% %FOBDIR%\Data\bin\Variants\%%A\%%B\%%A.o
+    SET VARIANT_OBJ=%VARIANT_OBJ% "%FOBDIR%\Data\bin\Variants\%%A\%%B\%%A.o"
   )
 )
 SHIFT
@@ -66,18 +66,18 @@ ECHO ON
 @DEL /s %~n1.exe >nul 2>&1
 
 @%CC% -O0 -fno-exceptions ^
-  -I %FOBDIR%\src ^
-  -I %OFRDIR%\Mod\Lib ^
-  -I %OFRTAR%\Lib\Obj ^
+  -I "%FOBDIR%\src" ^
+  -I "%OFRDIR%\Mod\Lib" ^
+  -I "%OFRTAR%\Lib\Obj" ^
   %ONAME%.c -o %ONAME%.exe ^
   %FILES% ^
   %VARIANT_OBJ% ^
-  %FOBDIR%\Data\bin\manifest.o ^
-  %FOBDIR%\Data\bin\FreeOberon.a ^
-  %OFRTAR%\Lib\Ofront.a ^
+  "%FOBDIR%\Data\bin\manifest.o" ^
+  "%FOBDIR%\Data\bin\FreeOberon.a" ^
+  "%OFRTAR%\Lib\Ofront.a" ^
   -I..\Data\bin\mingw32\include ^
   -Wl,-e_WinMain@16 -nostartfiles ^
-  %OFRDIR%\Mod\Lib\crt1.c ^
+  "%OFRDIR%\Mod\Lib\crt1.c" ^
   %FLAGS%
 
 @SET RETCODE=%ERRORLEVEL%

@@ -13,7 +13,7 @@ REM Set DIR = directory of this script
 
 SET DIR=%~dp0
 
-SET FNAME=%1
+SET FNAME=%~1
 
 REM If "C:Dir\Dir2"-style relative path given
 IF NOT "%FNAME:~1,1%"==":" GOTO ENDIF1
@@ -46,7 +46,7 @@ SET MAINFLAG=%2
 IF "%MAINFLAG%"=="-M" SET MAINFLAG=-m
 
 ECHO ON
-@%OFR% %MAINFLAG% %FNAME%
+@%OFR% %MAINFLAG% "%FNAME%"
 @SET RETCODE=%ERRORLEVEL%
 @ECHO OFF
 CD ..

@@ -267,14 +267,15 @@ BEGIN i := 0; j := 0;
 END GetModuleName;
 
 (* Appends relative or full path of 'Data/bin/' or 'Data\bin\' to s *)
-PROCEDURE AppendDataBin(VAR s: ARRAY OF CHAR);
-VAR dir: ARRAY 1024 OF CHAR;
+(** Puts in `s` the path of the folder with the scripts and libraries of
+    Free Oberon, with a path delimiter at the end *)
+PROCEDURE GetDataBin(VAR s: ARRAY OF CHAR);
 BEGIN
   Env.GetAppDir(s);
   IF Config.isWindows THEN Strings.Append('Data\bin\', s)
   ELSE Strings.Append('Data/bin/', s)
   END
-END AppendDataBin;
+END GetDataBin;
 
 PROCEDURE AppendArgument(IN arg: ARRAY OF CHAR; VAR s: ARRAY OF CHAR);
 BEGIN Strings.Append(arg, s)
@@ -312,19 +313,26 @@ BEGIN ok := TRUE; success := FALSE;
   IF ~link THEN command := 'compile' ELSE command := 'link' END;
   IF Config.isWindows THEN
     IF Term.SearchPath('cmd.exe', q) # 0 THEN
+      (* The names of the script and of the file are put in quotation
+         marks, as they may have spaces. Then cmd.exe needs one more
+         pair of marks around the whole command, which it removes *)
       Utf8.Decode(q, cmd); Strings.Insert('"', 0, cmd);
-      Strings.Append('" /C ', cmd); AppendDataBin(cmd);
-      Strings.Append(command, cmd); Strings.Append('.bat ', cmd)
+      Strings.Append('" /C ""', cmd); GetDataBin(z); Strings.Append(z, cmd);
+      Strings.Append(command, cmd); Strings.Append('.bat" ', cmd)
     ELSE ok := FALSE; onError('', -1, -1, -1, 'Could not find cmd.exe')
     END
   ELSE (* Linux *)
-    cmd := ''; AppendDataBin(cmd);
+    GetDataBin(cmd);
     Strings.Append(command, cmd);
     Strings.Append('.sh ', cmd)
   END;
 
   IF ok THEN
-    s := fname$; Func.FixFname(s); Strings.Append(s, cmd);
+    s := fname$; Func.FixFname(s);
+    IF Config.isWindows THEN
+      Strings.Append('"', cmd); Strings.Append(s, cmd); Strings.Append('"', cmd)
+    ELSE Strings.Append(s, cmd)
+    END;
 
     IF main THEN
       IF hasGraph THEN Strings.Append(' -M', cmd)
@@ -359,6 +367,7 @@ BEGIN ok := TRUE; success := FALSE;
         p := p.next
       END
     END;
+    IF Config.isWindows THEN Strings.Append('"', cmd) END;
     IF Config.debug THEN
       Out.String('Running command "'); Out.String(cmd); Out.Char('"'); Out.Ln
     END;
@@ -772,7 +781,7 @@ BEGIN res := 0; v := variants;
     IF ~v.imported THEN res := 404
     ELSE
       IF IsSysModule(v.modname) THEN (* Compiled by make.sh or make.bat *)
-        AppendDataBin(dir); GetVariantFname(v, dir, '.o', fname)
+        GetDataBin(dir); GetVariantFname(v, dir, '.o', fname)
       ELSE GetVariantFname(v, workDir, '.Mod', fname)
       END;
       IF ~ModuleExists(fname) THEN res := 405 END
