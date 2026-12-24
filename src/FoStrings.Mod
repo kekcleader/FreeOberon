@@ -111,7 +111,7 @@ BEGIN GetLangFname(language, fname)
 RETURN Dir.FileExists(fname) END LangExists;
 
 PROCEDURE SetLang*(language: ARRAY OF CHAR);
-BEGIN lang := language; LoadStrings
+BEGIN Strings.Copy(language, lang); LoadStrings
 END SetLang;
 
 BEGIN nofstrings := 0; Clear

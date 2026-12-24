@@ -80,7 +80,10 @@ BEGIN i := 1; count := Args.Count(); lang := 'en'; outFname[0] := 0X;
     Args.Get(i, s);
     IF (s = '--lang') OR (s = '-o') OR (s = '--output') THEN
       IF i = count THEN res := 407 (* No value after the option *)
-      ELSIF s = '--lang' THEN INC(i); Args.Get(i, lang)
+      ELSIF s = '--lang' THEN INC(i); Args.Get(i, lang);
+        IF ~FoStrings.LangExists(lang) THEN (* No such language *)
+          res := 409; Strings.Copy(lang, s); lang := 'en'
+        END
       ELSE INC(i); Args.Get(i, outFname)
       END
     ELSIF s = '--debug' THEN Config.SetDebug(TRUE)

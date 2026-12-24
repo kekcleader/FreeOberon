@@ -196,6 +196,7 @@
 406 "more than one source file is given"
 407 "option needs a value after it"
 408 "unknown option"
+409 "there are no texts in this language"
 421 "compilation failed"
 422 "linking failed"
 423 "execution failed"
