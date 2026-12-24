@@ -466,7 +466,9 @@ PROCEDURE WriteInt*(VAR W: Writer; x, n: INTEGER);
 VAR i: INTEGER; x0: INTEGER;
   a: ARRAY 10 OF CHAR;
 BEGIN
-  IF ROR(x, 31) = 1 THEN WriteString(W, ' -2147483648')
+  IF ROR(x, 31) = 1 THEN (* The least integer, -x does not exist *)
+    WHILE n > 11 DO Write(W, ' '); DEC(n) END;
+    WriteString(W, '-2147483648')
   ELSE i := 0;
     IF x < 0 THEN DEC(n); x0 := -x ELSE x0 := x END;
     REPEAT a[i] := CHR(x0 MOD 10 + ORD('0')); x0 := x0 DIV 10; INC(i)

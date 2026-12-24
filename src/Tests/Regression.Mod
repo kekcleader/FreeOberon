@@ -138,7 +138,11 @@ BEGIN NEW(T); Texts.Open(T, ''); Texts.OpenWriter(W);
   F := Files.Old('Regression.tmp'); Files.Set(r, F, 0);
   NEW(T); Texts.Load(r, T); Texts.OpenReader(R, T, 0); Texts.Read(R, s[0]);
   Check(s[0] = 'П', 'Texts.Load: text can be read');
-  T := NIL; F := NIL; Files.Delete('Regression.tmp', i)
+  T := NIL; F := NIL; Files.Delete('Regression.tmp', i);
+  NEW(T); Texts.Open(T, '');
+  Texts.WriteInt(W, -2147483647 - 1, 0); Texts.Append(T, W.buf);
+  Texts.OpenReader(R, T, 0); Texts.Read(R, s[0]);
+  Check((s[0] = '-') & (T.len = 11), 'Texts.WriteInt: the least integer')
 END TestTexts;
 
 PROCEDURE TestAllCharacters;
