@@ -40,8 +40,13 @@ SET PATH=%OFRDIR%;%PATH%
 SET OBERON=.;%DIR%..\..\src;%OFRDIR%\Lib\Sym
 SET OFR=ofront+ -s -48 -7w
 
+REM -M means the main module of a program that uses Graph.
+REM It only matters on macOS, see compile.sh
+SET MAINFLAG=%2
+IF "%MAINFLAG%"=="-M" SET MAINFLAG=-m
+
 ECHO ON
-@%OFR% %2 %FNAME%
+@%OFR% %MAINFLAG% %FNAME%
 @SET RETCODE=%ERRORLEVEL%
 @ECHO OFF
 CD ..
