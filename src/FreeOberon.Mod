@@ -307,17 +307,11 @@ BEGIN
   END
 END PollProgram;
 
-PROCEDURE WriteToProcess(s: ARRAY OF CHAR; len: INTEGER);
-VAR buf: ARRAY 2048 OF SHORTCHAR;
-  q: ARRAY 5 OF SHORTCHAR;
-  i, j, L, bufLen: INTEGER;
-BEGIN bufLen := 0; i := 0;
-  WHILE i < len DO
-    Utf8.EncodeChar(s[i], q, L); j := 0;
-    WHILE j # L DO buf[bufLen] := q[j]; INC(bufLen); INC(j) END;
-    INC(i)
-  END;
-  Term.WriteToProcess(buf, bufLen)
+(* Sends the first len characters of s to the running program as UTF-8 *)
+PROCEDURE WriteToProcess(IN s: ARRAY OF CHAR; len: INTEGER);
+VAR buf: ARRAY 3 * LEN(inputBuf) + 1 OF SHORTCHAR; (* 3 bytes per CHAR *)
+  bufLen: INTEGER;
+BEGIN Utf8.EncodeEx(s, len, buf, bufLen); Term.WriteToProcess(buf, bufLen)
 END WriteToProcess;
 
 PROCEDURE HandleTerminalTextInput(ch: CHAR);
