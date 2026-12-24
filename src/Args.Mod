@@ -19,17 +19,20 @@ RETURN count END Count;
      `n` must be in range 0 <= n <= Count().
      Argument 0 is the name of the program as it was executed
     from the console.
-     The proper arguments start with index 1
+     The proper arguments start with index 1.
+     If `n` is out of the range, `s` becomes an empty string
 %RU При заданном числе `n` возвращает n-й аргумент в виде строки `s`.
      `n` должно находиться в диапазоне 0 <= n <= Count().
      Аргумент 0 -- это имя программы в том виде, в котором она была запущена
     из консоли.
-     Собственно аргументы начинаются с индекса 1 *)
+     Собственно аргументы начинаются с индекса 1.
+     Если `n` вне диапазона, `s` становится пустой строкой *)
 PROCEDURE Get*(n: INTEGER; VAR s: ARRAY OF CHAR);
 VAR q: ARRAY 4096 OF SHORTCHAR;
 BEGIN
-  CmdArgs.Get(n, q);
-  Utf8.Decode(q, s)
+  IF (0 <= n) & (n <= Count()) THEN CmdArgs.Get(n, q); Utf8.Decode(q, s)
+  ELSE s[0] := 0X
+  END
 END Get;
 
 (** Given the number `n` returns the nth argument as integer `i`.

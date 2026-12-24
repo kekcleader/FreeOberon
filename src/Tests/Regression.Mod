@@ -3,7 +3,8 @@ MODULE Regression;
     and Utf8.
     Prints every failed check. Exit code is 1 if there were any.
      Usage: fob Regression.Mod, then run the program *)
-IMPORT Files, Int, Out, Platform, Random, Reals, Strings, SYSTEM, Texts, Utf8;
+IMPORT Args, Files, Int, Out, Platform, Random, Reals, Strings, SYSTEM, Texts,
+  Utf8;
 
 TYPE SHORTCHAR = Utf8.SHORTCHAR;
 
@@ -143,6 +144,17 @@ BEGIN (* Lines "ab", "", "c", "d" with different line breaks *)
   END;
   Check(ok, 'Files.ReadLine: lines'); Check(n = 4, 'Files.ReadLine: count')
 END TestFileLines;
+
+(** On Linux and macOS Args.Get read memory outside of the list of arguments
+    when the number was negative. On Windows the result was right before *)
+PROCEDURE TestArgs;
+VAR s: ARRAY 64 OF CHAR;
+BEGIN
+  s := 'x'; Args.Get(-1, s);
+  Check(s = '', 'Args.Get: negative number');
+  s := 'x'; Args.Get(Args.Count() + 1, s);
+  Check(s = '', 'Args.Get: number after the last argument')
+END TestArgs;
 
 PROCEDURE TestFiles;
 VAR x: SYSTEM.INT64;
@@ -351,8 +363,8 @@ BEGIN
 END TestUtf8;
 
 BEGIN failed := 0;
-  TestFiles; TestInt; TestOut; TestRandom; TestReals; TestStrings; TestTexts;
-  TestUtf8;
+  TestArgs; TestFiles; TestInt; TestOut; TestRandom; TestReals; TestStrings;
+  TestTexts; TestUtf8;
   IF failed = 0 THEN Out.String('All checks passed'); Out.Ln
   ELSE Platform.ExitOS(1)
   END
