@@ -3,7 +3,7 @@ MODULE Regression;
     and Utf8.
     Prints every failed check. Exit code is 1 if there were any.
      Usage: fob Regression.Mod, then run the program *)
-IMPORT Files, Int, Out, Platform, Random, Strings, SYSTEM, Utf8;
+IMPORT Files, Int, Out, Platform, Random, Strings, SYSTEM, Texts, Utf8;
 
 TYPE SHORTCHAR = Utf8.SHORTCHAR;
 
@@ -117,6 +117,23 @@ END TestStrings;
 
 (** Every character must survive encoding and decoding, in arrays without
     any spare space *)
+(** The lengths and the positions in a text are in bytes of UTF-8 *)
+PROCEDURE TestTexts;
+VAR T: Texts.Text;
+  W: Texts.Writer;
+  R: Texts.Reader;
+  s: ARRAY 16 OF CHAR;
+  i: INTEGER;
+BEGIN NEW(T); Texts.Open(T, ''); Texts.OpenWriter(W);
+  Texts.WriteString(W, 'Привет'); Texts.Append(T, W.buf);
+  Check(T.len = 12, 'Texts.Write: length in bytes');
+  Texts.WriteString(W, 'ёж'); Texts.Insert(T, 6, W.buf);
+  i := 0; Texts.OpenReader(R, T, 0); Texts.Read(R, s[0]);
+  WHILE ~R.eot & (i < LEN(s) - 1) DO INC(i); Texts.Read(R, s[i]) END;
+  s[i] := 0X;
+  Check(s = 'Приёжвет', 'Texts.Insert: letters that are not ASCII')
+END TestTexts;
+
 PROCEDURE TestAllCharacters;
 VAR w1, d1: ARRAY 2 OF CHAR;
   w2, d2: ARRAY 3 OF CHAR;
@@ -176,7 +193,7 @@ BEGIN
 END TestUtf8;
 
 BEGIN failed := 0;
-  TestFiles; TestInt; TestRandom; TestStrings; TestUtf8;
+  TestFiles; TestInt; TestRandom; TestStrings; TestTexts; TestUtf8;
   IF failed = 0 THEN Out.String('All checks passed'); Out.Ln
   ELSE Platform.ExitOS(1)
   END

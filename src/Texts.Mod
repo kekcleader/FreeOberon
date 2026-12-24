@@ -1,5 +1,7 @@
 MODULE Texts; (*JG 21.11.90 / NW 11.7.90 / 24.12.95 / 22.11.10 / 18.11.2014 / 10.1.2019 / AE 05.02.2022*)
-(** Module for reading and writing text files *)
+(** Module for reading and writing text files.
+     A text is kept in the UTF-8 encoding. The lengths and the positions in
+    a text are in bytes, not in characters *)
 IMPORT Files, IntToStr := Int, Platform, SYSTEM;
 
 CONST
@@ -44,6 +46,7 @@ TYPE
     ref: Piece;
     org: INTEGER;
     off: INTEGER;
+    low: CHAR; (* Second half of a UTF-16 pair for the next Read, or 0X *)
     rider: Files.Rider
   END;
 
@@ -124,11 +127,11 @@ PROCEDURE Store*(VAR W: Files.Rider; T: Text);
 VAR p: Piece;
   R: Files.Rider;
   rlen: INTEGER;
-  ch: CHAR;
+  b: BYTE;
 BEGIN p := T.trailer.next;
   WHILE p # T.trailer DO
-    rlen := p.len; Files.Set(R, p.f, p.off);
-    WHILE rlen > 0 DO Files.ReadChar(R, ch); Files.WriteChar(W, ch); DEC(rlen) END;
+    rlen := p.len; Files.Set(R, p.f, p.off); (* The length is in bytes *)
+    WHILE rlen > 0 DO Files.Read(R, b); Files.Write(W, b); DEC(rlen) END;
     p := p.next
   END;
   T.changed := FALSE
@@ -276,21 +279,32 @@ END GetColor;
 PROCEDURE OpenReader*(VAR R: Reader; T: Text; pos: INTEGER);
 VAR p: Piece; org: INTEGER;
 BEGIN FindPiece(T, pos, org, p);
-  R.ref := p; R.org := org; R.off := pos - org;
+  R.ref := p; R.org := org; R.off := pos - org; R.low := 0X;
   Files.Set(R.rider, p.f, p.off + R.off); R.eot := FALSE
 END OpenReader;
 
-(** Reads a character fro the text attached the reader `R` and puts it in `ch`.
-    Reader `R` is advanced (moved forward) by 1-4 bytes, because the
-    encoding is UTF-8. *)
+(** Reads a character from the text attached the reader `R` and puts it in
+    `ch`. Reader `R` is advanced (moved forward) by 1-4 bytes, because the
+    encoding is UTF-8.
+     A character above U+FFFF is two values of type CHAR, a UTF-16 pair. Its
+    first half is put in `ch`, and the next call puts its second half there.
+    The reader is advanced by the first of the two calls. *)
 PROCEDURE Read*(VAR R: Reader; VAR ch: CHAR);
-BEGIN Files.ReadChar(R.rider, ch);
-  R.col := R.ref.col;
-  INC(R.off);
-  IF R.off = R.ref.len THEN
-    IF R.ref.f = TrailerFile THEN R.eot := TRUE END;
-    R.ref := R.ref.next; R.org := R.org + R.off; R.off := 0;
-    Files.Set(R.rider, R.ref.f, R.ref.off)
+VAR pos: INTEGER;
+BEGIN
+  IF R.low # 0X THEN ch := R.low; R.low := 0X
+  ELSE R.col := R.ref.col;
+    IF R.ref.f = TrailerFile THEN ch := 0X; R.eot := TRUE; INC(R.off)
+    ELSE pos := Files.Pos(R.rider); Files.ReadChar(R.rider, ch);
+      IF (0D800X <= ch) & (ch <= 0DBFFX) THEN (* The pair is read whole *)
+        Files.ReadChar(R.rider, R.low)
+      END;
+      INC(R.off, Files.Pos(R.rider) - pos)
+    END;
+    IF R.off >= R.ref.len THEN
+      R.org := R.org + R.ref.len; R.ref := R.ref.next; R.off := 0;
+      Files.Set(R.rider, R.ref.f, R.ref.off)
+    END
   END
 END Read;
 
@@ -423,6 +437,7 @@ END SetColor;
 (** Writes character `ch` into the internal buffer of Writer `W` *)
 PROCEDURE Write*(VAR W: Writer; ch: CHAR);
 VAR p: Piece;
+  pos, n: INTEGER;
 BEGIN
   IF W.buf.last.col # W.col THEN
     NEW(p); p.f := Files.Base(W.rider);
@@ -431,8 +446,9 @@ BEGIN
     p.next := NIL; W.buf.last.next := p;
     p.prev := W.buf.last; W.buf.last := p
   END;
-  Files.WriteChar(W.rider, ch);
-  INC(W.buf.last.len); INC(W.buf.len)
+  pos := Files.Pos(W.rider); Files.WriteChar(W.rider, ch);
+  n := Files.Pos(W.rider) - pos; (* Bytes of UTF-8 written, from 0 to 4 *)
+  INC(W.buf.last.len, n); INC(W.buf.len, n)
 END Write;
 
 (** Writes next line character (or CRLF pair on Windows) into the internal
