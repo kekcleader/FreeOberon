@@ -265,7 +265,8 @@ BEGIN
     t.DeleteSelection;
     t.selected := FALSE
   ELSIF t.x < t.cur.len THEN
-    t.cur.Delete(t.x, 1)
+    t.cur.Delete(t.x, 1);
+    t.changed := TRUE
   ELSIF t.cur.next # NIL THEN (* Cursor at line end & this line is not last *)
     t.Combine2Lines(t.cur)
   END
