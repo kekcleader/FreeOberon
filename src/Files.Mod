@@ -120,13 +120,20 @@ BEGIN
   HALT(99)
 END Err;
 
+(** Puts in `dest` the name of file `name` in directory `dir`, or `name`
+    itself if `dir` is empty. If the result does not fit in `dest`, makes
+    `dest` empty: no file has such a name *)
 PROCEDURE MakeFileName(IN dir, name: ARRAY OF CHAR; VAR dest: ARRAY OF CHAR);
 VAR i, j: INTEGER;
 BEGIN i := 0; j := 0;
-  WHILE dir[i] # 0X DO dest[i] := dir[i]; INC(i) END;
-  IF dest[i-1] # PathDelimiter THEN dest[i] := PathDelimiter; INC(i) END;
-  WHILE name[j] # 0X DO dest[i] := name[j]; INC(i); INC(j) END;
-  dest[i] := 0X
+  WHILE (i # LEN(dest)) & (dir[i] # 0X) DO dest[i] := dir[i]; INC(i) END;
+  IF (i # 0) & (i # LEN(dest)) & (dest[i - 1] # PathDelimiter) THEN
+    dest[i] := PathDelimiter; INC(i)
+  END;
+  WHILE (i # LEN(dest)) & (name[j] # 0X) DO
+    dest[i] := name[j]; INC(i); INC(j)
+  END;
+  IF i # LEN(dest) THEN dest[i] := 0X ELSE dest[0] := 0X END
 END MakeFileName;
 
 PROCEDURE GetTempName(IN finalName: ARRAY OF CHAR; VAR name: ARRAY OF CHAR);
@@ -396,7 +403,7 @@ BEGIN
       END
     END;
 
-    IF HasDir(name) THEN dir := ''; path := name$
+    IF HasDir(name) THEN dir := ''; MakeFileName('', name, path)
     ELSE pos := 0; ScanPath(pos, dir);
       MakeFileName(dir, name, path); ScanPath(pos, dir)
     END;
@@ -741,7 +748,7 @@ VAR pos: INTEGER;
   q: ARRAY 2048 OF SHORTCHAR;
 BEGIN
   IF name # '' THEN
-    IF HasDir(name) THEN dir := ''; path := name$
+    IF HasDir(name) THEN dir := ''; MakeFileName('', name, path)
     ELSE pos := 0; ScanPath(pos, dir);
       MakeFileName(dir, name, path); ScanPath(pos, dir)
     END;

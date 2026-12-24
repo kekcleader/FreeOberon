@@ -171,6 +171,21 @@ BEGIN
   Dir.Close(d)
 END TestDir;
 
+(* A name that is too long for Files is the name of no file *)
+PROCEDURE TestLongFileName;
+VAR s: ARRAY 3000 OF CHAR;
+  i, res: INTEGER;
+BEGIN
+  FOR i := 0 TO 2998 DO s[i] := 'a' END;
+  s[2999] := 0X; Check(Files.Old(s) = NIL, 'Files.Old, name of 2999');
+  Files.Delete(s, res); Check(res # 0, 'Files.Delete, name of 2999');
+  s[1] := '/'; Check(Files.Old(s) = NIL, 'Files.Old, path of 2999');
+  Files.Delete(s, res); Check(res # 0, 'Files.Delete, path of 2999');
+  s[300] := 0X; Check(Files.Old(s) = NIL, 'Files.Old, path of 300');
+  s[1] := 'a'; Check(Files.Old(s) = NIL, 'Files.Old, name of 300');
+  s[254] := 0X; Check(Files.Old(s) = NIL, 'Files.Old, name of 254')
+END TestLongFileName;
+
 PROCEDURE TestFiles;
 VAR x: SYSTEM.INT64;
   i: INTEGER;
@@ -180,7 +195,7 @@ BEGIN x := 1;
     IF i < 62 THEN x := x * 2 END
   END;
   TestDeletedFile; TestRenamedFile; TestFileStrings; TestFileChars;
-  TestFileLines
+  TestFileLines; TestLongFileName
 END TestFiles;
 
 PROCEDURE TestInt;
