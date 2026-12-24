@@ -164,12 +164,7 @@ RETURN (name[0] = 0X) OR Platform.DirExists(s) END IsDir;
 (** Returns a full path to the current working directory.
 %RU Возвращает полный путь к текущему рабочему каталогу. *)
 PROCEDURE GetCwd*(VAR dir: ARRAY OF CHAR);
-VAR i: INTEGER;
-BEGIN i := 0;
-  WHILE (Platform.CWD[i] # 0X) & (i < LEN(dir) - 1) DO
-    dir[i] := Platform.CWD[i]; INC(i)
-  END;
-  dir[i] := 0X
+BEGIN Utf8.Decode(Platform.CWD, dir)
 END GetCwd;
 
 END Dir.
