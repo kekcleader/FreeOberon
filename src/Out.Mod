@@ -67,7 +67,7 @@ BEGIN
   IF l >= LEN(buf) THEN
     (* Doesn't fit buf or no sence. Bypass buffering. *)
     error := Platform.WriteW(s, l)
-  ELSE
+  ELSIF l # 0 THEN (* With l = 0, there may be no buf[in]: in = LEN(buf) *)
     SYSTEM.MOVE(SYSTEM.ADR(s), SYSTEM.ADR(buf[in]), l * 2); INC(in, l)
   END
 END String;

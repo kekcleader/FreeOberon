@@ -169,6 +169,16 @@ BEGIN
   Check(~ok & (n = 0), 'Int.ValEx: number is too large')
 END TestInt;
 
+(* An empty string terminated the program if the strings before it had
+   filled the buffer of Out, which has 128 characters, to the end *)
+PROCEDURE TestOut;
+VAR s: ARRAY 65 OF CHAR;
+  i: INTEGER;
+BEGIN
+  FOR i := 0 TO 63 DO s[i] := ' ' END;
+  s[64] := 0X; Out.String(s); Out.String(s); Out.String(''); Out.Ln
+END TestOut;
+
 PROCEDURE TestRandom;
 BEGIN
   Random.PutSeed(739806647); (* The next seed is the greatest one, 2^31 - 2 *)
@@ -321,7 +331,8 @@ BEGIN
 END TestUtf8;
 
 BEGIN failed := 0;
-  TestFiles; TestInt; TestRandom; TestReals; TestStrings; TestTexts; TestUtf8;
+  TestFiles; TestInt; TestOut; TestRandom; TestReals; TestStrings; TestTexts;
+  TestUtf8;
   IF failed = 0 THEN Out.String('All checks passed'); Out.Ln
   ELSE Platform.ExitOS(1)
   END
