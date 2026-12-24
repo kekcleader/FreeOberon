@@ -325,7 +325,7 @@ END Line;
     Пропускает символ новой строки *)
 PROCEDURE Word*(VAR s: ARRAY OF CHAR);
 VAR i: INTEGER;
-BEGIN StartRead; i := 0;
+BEGIN StartAndSkip; i := 0;
   IF readState # ready THEN Done := FALSE END;
   WHILE (readState = ready) & (nextch > ' ') DO
     IF i < LEN(s) - 1 THEN s[i] := nextch; INC(i) ELSE Done := FALSE END;
