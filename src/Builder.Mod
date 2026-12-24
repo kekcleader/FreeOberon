@@ -408,17 +408,22 @@ PROCEDURE Link(IN fname, mod: ARRAY OF CHAR;
     IN outFname: ARRAY OF CHAR): BOOLEAN;
 VAR ok: BOOLEAN;
   s: ARRAY 2048 OF CHAR;
+  z: ARRAY 2304 OF CHAR;
   res: INTEGER;
 BEGIN ok := RunCommand(fname, mod, TRUE, FALSE, FALSE, list, onError);
   IF ok THEN (* Move executable file if workDir is non-standard *)
     s := mod$; IF Config.isWindows THEN Strings.Append('.exe', s) END;
     exename := '_Build/'; Strings.Append(s, exename);
-    IF moveToCwd & (outFname[0] # 0X) THEN
-      Files.Rename(exename, outFname, res);
-      IF res = 0 THEN exename := outFname$ END
-    ELSIF moveToCwd THEN
+    IF moveToCwd THEN (* fob: the program must be where it is asked for *)
+      IF outFname[0] # 0X THEN Strings.Copy(outFname, s) END;
       Files.Rename(exename, s, res);
-      IF res = 0 THEN exename := s$ END
+      IF res = 0 THEN exename := s$
+      ELSE ok := FALSE;
+        IF onError # NIL THEN FoStrings.MakeErrorStr(425, z);
+          Strings.Append(': ', z); Strings.Append(s, z);
+          onError('', -1, -1, 425, z)
+        END
+      END
     ELSIF workDir # Config.stdPath THEN
       Strings.Insert(workDir, 0, s);
       Files.Rename(exename, s, res);

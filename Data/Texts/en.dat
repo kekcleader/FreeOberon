@@ -201,6 +201,7 @@
 422 "linking failed"
 423 "execution failed"
 424 "the program has too many modules: command line is too long"
+425 "cannot put the program in the file"
 
 menuFile "&File"
 menuNew "&New"
