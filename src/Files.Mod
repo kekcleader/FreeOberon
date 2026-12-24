@@ -142,6 +142,17 @@ BEGIN INC(tempno); Platform.GetTempPath(q); Utf8.Decode(q, name);
   name[i] := 0X
 END GetTempName;
 
+(* Opens the OS file of f again after it was closed for renaming *)
+PROCEDURE Reopen(f: File; IN name: ARRAY OF SHORTCHAR);
+VAR error: Platform.ErrorCode;
+BEGIN error := Platform.OldRW(name, f.fd);
+  IF (error # 0) & Platform.Inaccessible(error) THEN
+    error := Platform.OldRO(name, f.fd)
+  END;
+  IF error # 0 THEN Err('file not reopened', f, error) END;
+  f.pos := 0 (* The position in the OS file that is opened anew *)
+END Reopen;
+
 (* When registering a file, it may turn out that the name we want to use
    is aready in use by another File. E.g. the compiler opens and reads
    an existing symbol file if present before creating an updated one.
@@ -150,13 +161,15 @@ END GetTempName;
    on both Unix and Windows systems we want behaviour to match that of
    a real Oberon system, where registering the new file has the effect of
    unregistering the old file. To simulate this we need to change the old
-   Files.File back to a temp file. *)
-PROCEDURE Deregister(IN name: ARRAY OF CHAR);
+   Files.File back to a temp file.
+    Returns TRUE if there was such a File. Then no file has this name
+   anymore. *)
+PROCEDURE Deregister(IN name: ARRAY OF CHAR): BOOLEAN;
 VAR identity: Platform.FileIdentity;
   osfile: File;
   error: Platform.ErrorCode;
   q, s: ARRAY 2048 OF SHORTCHAR;
-BEGIN
+BEGIN osfile := NIL;
   Utf8.Encode(name, q);
   IF Platform.IdentifyByName(q, identity) = 0 THEN
     (* The name we are registering is an already existing file. *)
@@ -171,18 +184,19 @@ BEGIN
       osfile.registerName := osfile.workName;
       GetTempName(osfile.registerName, osfile.workName);
       osfile.tempFile := TRUE;
+      (* Platform.RenameFile requires a closed file *)
       error := Platform.CloseFile(osfile.fd);
-      osfile.state := close;
       Utf8.Encode(osfile.registerName, q);
       Utf8.Encode(osfile.workName, s);
       error := Platform.RenameFile(q, s);
       IF error # 0 THEN
         Err('Could not rename previous version of file being registered',
           osfile, error)
-      END
+      END;
+      Reopen(osfile, s)
     END
-  END
-END Deregister;
+  END ;
+RETURN osfile # NIL END Deregister;
 
 (** Makes sure there is an OS file backing this Oberon file.
     Used when more data has been written to an unregistered new file than
@@ -190,6 +204,7 @@ END Deregister;
     buffers. *)
 PROCEDURE Create(f: File);
 VAR done: BOOLEAN;
+  ignore: BOOLEAN;
   error: Platform.ErrorCode;
   err: ARRAY 32 OF CHAR;
   q: ARRAY 2048 OF SHORTCHAR;
@@ -203,7 +218,7 @@ BEGIN
       ASSERT(f.state = close);
       (* New file with all data in buffers being registered. No need for a
          temp file, will just write the buffers to the registerName. *)
-      Deregister(f.registerName);
+      ignore := Deregister(f.registerName);
       f.workName := f.registerName; f.registerName := ''; f.tempFile := FALSE
     END;
     (* Unlink first to avoid stale NFS handles and to avoid reuse of inodes *)
@@ -693,9 +708,9 @@ BEGIN
       MakeFileName(dir, name, path); ScanPath(pos, dir)
     END;
     LOOP
-      Deregister(path);
-      Utf8.Encode(path, q);
-      res := Platform.DeleteFile(q);
+      IF Deregister(path) THEN res := 0 (* It is not under this name now *)
+      ELSE Utf8.Encode(path, q); res := Platform.DeleteFile(q)
+      END;
       IF (res = 0) OR (dir = '') THEN RETURN
       ELSE MakeFileName(dir, name, path); ScanPath(pos, dir)
       END
@@ -772,12 +787,13 @@ END Rename;
     Register можно вызывать несколько раз и в любой точке создания файла. *)
 PROCEDURE Register*(f: File);
 VAR errcode: INTEGER;
+  ignore: BOOLEAN;
   q: ARRAY 2048 OF SHORTCHAR;
 BEGIN
   IF (f.state = create) & (f.registerName # '') THEN f.state := close END;
   Close(f);
   IF f.registerName # '' THEN
-    Deregister(f.registerName);
+    ignore := Deregister(f.registerName);
     errcode := Platform.CloseFile(f.fd);
     IF errcode = 0 THEN (* Platform.RenameFile requires a closed file *)
       Rename(f.workName, f.registerName, errcode);

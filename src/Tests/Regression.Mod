@@ -31,6 +31,24 @@ BEGIN
   Check(Files.Length(F) = 8, 'Files.WriteLInt: length')
 END CheckLInt;
 
+(** A file that is deleted while it is opened can still be read *)
+PROCEDURE TestDeletedFile;
+CONST name = 'Regression.tmp';
+VAR F: Files.File;
+  r: Files.Rider;
+  b: BYTE;
+  i, res: INTEGER;
+BEGIN
+  F := Files.New(name); Files.Set(r, F, 0);
+  FOR i := 1 TO 50000 DO Files.Write(r, 7) END; (* More than is buffered *)
+  Files.Register(F);
+  res := -1; Files.Delete(name, res);
+  Check(res = 0, 'Files.Delete: file that is opened');
+  Check(Files.Old(name) = NIL, 'Files.Delete: no file with this name');
+  Files.Set(r, F, 0); Files.Read(r, b);
+  Check((b = 7) & ~r.eof, 'Files.Read: file that is deleted')
+END TestDeletedFile;
+
 PROCEDURE TestFiles;
 VAR x: SYSTEM.INT64;
   i: INTEGER;
@@ -38,7 +56,8 @@ BEGIN x := 1;
   FOR i := 0 TO 62 DO
     CheckLInt(x); CheckLInt(-x); CheckLInt(x - 1);
     IF i < 62 THEN x := x * 2 END
-  END
+  END;
+  TestDeletedFile
 END TestFiles;
 
 PROCEDURE TestInt;
