@@ -1,4 +1,5 @@
 id ICON "../Data/Images/Icon.ico"
+1 24 "utf8.manifest"
 1 VERSIONINFO
 FILEVERSION     1,0,0,0
 PRODUCTVERSION  0,1,1,0

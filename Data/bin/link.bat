@@ -72,6 +72,7 @@ ECHO ON
   %ONAME%.c -o %ONAME%.exe ^
   %FILES% ^
   %VARIANT_OBJ% ^
+  %FOBDIR%\Data\bin\manifest.o ^
   %FOBDIR%\Data\bin\FreeOberon.a ^
   %OFRTAR%\Lib\Ofront.a ^
   -I..\Data\bin\mingw32\include ^

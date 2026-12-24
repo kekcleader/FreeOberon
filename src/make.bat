@@ -79,6 +79,9 @@ REM The default TermBox works through a POSIX terminal
 @IF ERRORLEVEL 1 GOTO ERR
 windres resources.rc resources.o
 @IF ERRORLEVEL 1 GOTO ERR
+REM The manifest that is put in every program built by Free Oberon
+windres program.rc ..\Data\bin\manifest.o
+@IF ERRORLEVEL 1 GOTO ERR
 
 %CCFULL% -c Utf8.c
 @IF ERRORLEVEL 1 GOTO ERR
@@ -143,6 +146,7 @@ REM On Windows the variant TermBox:Graph is the same module as the default one
 @IF ERRORLEVEL 1 GOTO ERR
 
 %CCFULL% -o ..\%PROG2%.exe ^
+  ..\Data\bin\manifest.o ^
   FoStrings.c Builder.c ^
   Term.c term/term_win32.c platformutils/platformutils.c ^
   Config.c Func.c Debug.c Fob.c ^

@@ -1,0 +1,3 @@
+// Resources of every program that Free Oberon builds on Windows.
+// 1 is the number of the manifest of a program, 24 is the type "manifest"
+1 24 "utf8.manifest"
