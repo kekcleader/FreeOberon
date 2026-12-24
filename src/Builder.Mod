@@ -647,6 +647,8 @@ BEGIN mod.foreign := FALSE; res := 401; NEW(top); top.next := NIL; p := top;
   F := Files.Old(mod.fname);
   IF F = NIL THEN res := 400
   ELSE Files.Set(R, F, 0); Files.ReadChar(R, ch);
+    (* Some editors put the byte order mark at the start of a file *)
+    IF ch = 0FEFFX THEN Files.ReadChar(R, ch) END;
     line := 1; col := 1; GetSym(R, ch, s, line, col);
     IF s = 'MODULE' THEN GetSym(R, ch, s, line, col);
       IF s = '[' THEN
