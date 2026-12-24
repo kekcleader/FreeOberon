@@ -2,7 +2,7 @@ MODULE Texts; (*JG 21.11.90 / NW 11.7.90 / 24.12.95 / 22.11.10 / 18.11.2014 / 10
 (** Module for reading and writing text files.
      A text is kept in the UTF-8 encoding. The lengths and the positions in
     a text are in bytes, not in characters *)
-IMPORT Files, IntToStr := Int, Platform, SYSTEM;
+IMPORT Files, IntToStr := Int, Platform, Reals;
 
 CONST
   (** Scanner.class values **)
@@ -492,62 +492,24 @@ BEGIN i := 0; Write(W, ' ');
   REPEAT DEC(i); Write(W, a[i]) UNTIL i = 0
 END WriteHex;
 
-(** Writes real number `x` into the internal buffer of Writer `W`.
+(** Writes real number `x` into the internal buffer of Writer `W` in an
+    exponential form, like 1.5E+00.
      `n` means the minimum number of characters to write
-    (the number gets prefixed with spaces) *)
+    (the number gets prefixed with spaces). See `Reals.Str` *)
 PROCEDURE WriteReal*(VAR W: Writer; x: REAL; n: INTEGER);
-VAR e, i, k, m: INTEGER;
-  d: ARRAY 16 OF CHAR;
-BEGIN e := ASR(SYSTEM.VAL(INTEGER, x), 23) MOD 100H; (* Binary exponent *)
-  IF e = 0 THEN
-    WriteString(W, '  0 ');
-    WHILE n >= 3 DO Write(W, ' '); DEC(n) END
-  ELSIF e = 255 THEN WriteString(W, ' NaN ')
-  ELSE Write(W, ' ');
-    WHILE n >= 15 DO DEC(n); Write(W, ' ') END;
-    (* 2 < n < 9 digits to be written *)
-    IF x < 0.0 THEN Write(W, '-'); x := -x ELSE Write(W, ' ') END;
-    e := (e - 127) * 77 DIV 256 - 6;  (* Decimal exponent *)
-    IF e >= 0 THEN x := x / Ten(e) ELSE x := Ten(-e) * x END;
-    m := FLOOR(x + 0.5);
-    IF m >= 10000000 THEN INC(e); m := m DIV 10 END;
-    i := 0; k := 13 - n;
-    REPEAT
-       IF i = k THEN INC(m, 5) END;  (* Rounding *)
-     d[i] := CHR(m MOD 10 + 30H); m := m DIV 10; INC(i)
-    UNTIL m = 0;
-    DEC(i); Write(W, d[i]); Write(W, '.');
-    IF i < n - 7 THEN n := 0 ELSE n := 14 - n END;
-    WHILE i > n DO DEC(i); Write(W, d[i]) END;
-    Write(W, 'E'); INC(e, 6);
-     IF e < 0 THEN Write(W, '-'); e := -e ELSE Write(W, '+') END;
-    Write(W, CHR(e DIV 10 + 30H)); Write(W, CHR(e MOD 10 + 30H))
-  END
+VAR s: ARRAY 256 OF CHAR;
+BEGIN Reals.Str(x, n, s); WriteString(W, s)
 END WriteReal;
 
-(** Writes real number `x` into the internal buffer of Writer `W`.
+(** Writes real number `x` into the internal buffer of Writer `W` in a
+    normal form, like 1.50.
      `n` means the minimum number of characters to write
     (the number gets prefixed with spaces)
-     `k` means the number of digits after a decimal point *)
+     `k` means the number of digits after a decimal point.
+    See `Reals.StrFix` *)
 PROCEDURE WriteRealFix*(VAR W: Writer; x: REAL; n, k: INTEGER);
-VAR i, m: INTEGER; neg: BOOLEAN;
-  d: ARRAY 12 OF CHAR;
-BEGIN
-  IF x = 0.0 THEN WriteString(W, '  0')
-  ELSE
-    IF x < 0.0 THEN x := -x; neg := TRUE ELSE neg := FALSE END;
-    IF k > 7 THEN k := 7 END;
-    x := Ten(k) * x; m := FLOOR(x + 0.5);
-    i := 0;
-    REPEAT d[i] := CHR(m MOD 10 + 30H); m := m DIV 10; INC(i) UNTIL m = 0;
-    Write(W, ' ');
-    WHILE n > i + 3 DO  Write(W, ' '); DEC(n) END;
-    IF neg THEN Write(W, '-'); DEC(n) ELSE Write(W, ' ') END;
-    WHILE i > k DO DEC(i); Write(W, d[i]) END;
-    Write(W, '.');
-    WHILE k > i DO DEC(k); Write(W, '0') END;
-    WHILE i > 0 DO DEC(i); Write(W, d[i]) END
-  END
+VAR s: ARRAY 256 OF CHAR;
+BEGIN Reals.StrFix(x, n, k, s); WriteString(W, s)
 END WriteRealFix;
 
 BEGIN TrailerFile := Files.New('')
