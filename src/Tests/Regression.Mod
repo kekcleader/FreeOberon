@@ -336,10 +336,28 @@ BEGIN L := StrList.New();
   Check(Strings.Length(s) = 255, 'StrList.Append: long string')
 END TestStrList;
 
+(* A pattern with many stars that does not match took years *)
+PROCEDURE TestStringsMatch;
+VAR s: ARRAY 128 OF CHAR;
+  p: ARRAY 64 OF CHAR;
+  i: INTEGER;
+BEGIN
+  FOR i := 0 TO 99 DO s[i] := 'a' END;
+  s[100] := 0X; p[0] := 'b';
+  FOR i := 0 TO 19 DO p[2 * i + 1] := '*'; p[2 * i + 2] := 'a' END;
+  p[41] := 0X;
+  Check(~Strings.Match(s, p), 'Strings.Match: many stars, no match');
+  p[0] := 'a';
+  Check(Strings.Match(s, p), 'Strings.Match: many stars');
+  Check(Strings.Match('abcabd', '*ab*d') & ~Strings.Match('abcabd', '*ab*c')
+    & Strings.Match('', '**') & ~Strings.Match('a', ''),
+    'Strings.Match: short strings')
+END TestStringsMatch;
+
 PROCEDURE TestStrings;
 VAR s: ARRAY 6 OF CHAR;
   t: ARRAY 10 OF CHAR;
-BEGIN
+BEGIN TestStringsMatch;
   s := 'abcde'; Strings.Insert('XY', 1, s);
   Check((s[5] = 0X) & (s = 'aXYbc'), 'Strings.Insert: tail does not fit');
   t := 'abcdefgh'; Strings.Replace('XY', 3, t);

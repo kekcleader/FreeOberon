@@ -183,28 +183,23 @@ END Cap;
     при совпадении.
      Параметр шаблона может включать литеры подстановки '*'. *)
 PROCEDURE Match*(IN string, pattern: ARRAY OF CHAR): BOOLEAN;
-
-  PROCEDURE M (IN name, mask: ARRAY OF CHAR; n, m: INTEGER): BOOLEAN;
-  BEGIN
-    WHILE (n >= 0) & (m >= 0) & (mask[m] # '*') DO
-      IF name[n] # mask[m] THEN RETURN FALSE END;
-      DEC(n); DEC(m)
-    END;
-    (* ----- name empty | mask empty | mask ends with '*' *)
-    IF m < 0 THEN RETURN n < 0 END;
-    (* ----- name empty | mask ends with '*' *)
-    WHILE (m >= 0) & (mask[m] = '*') DO DEC(m) END;
-    IF m < 0 THEN RETURN TRUE END;
-    (* ----- name empty | mask still to be matched *)
-    WHILE n >= 0 DO
-      IF M(name, mask, n, m) THEN RETURN TRUE END;
-      DEC(n)
-    END;
-    RETURN FALSE
-  END M;
-
-BEGIN
-  RETURN M(string, pattern, Length(string) - 1, Length(pattern) - 1)
-END Match;
+VAR n, m: INTEGER;
+  i, j: INTEGER; (* Positions in string and in pattern *)
+  star: INTEGER; (* Position after the last '*' passed in pattern, or -1 *)
+  from: INTEGER; (* The characters of string before it are taken by
+                    this '*' and by what is before it in pattern *)
+  ok: BOOLEAN;
+BEGIN n := Length(string); m := Length(pattern);
+  i := 0; j := 0; star := -1; from := 0; ok := TRUE;
+  WHILE ok & (i < n) DO
+    IF (j < m) & (pattern[j] = '*') THEN INC(j); star := j; from := i
+    ELSIF (j < m) & (pattern[j] = string[i]) THEN INC(i); INC(j)
+    ELSIF star # -1 THEN (* The last '*' takes one character more *)
+      INC(from); i := from; j := star
+    ELSE ok := FALSE
+    END
+  END;
+  WHILE (j < m) & (pattern[j] = '*') DO INC(j) END;
+RETURN ok & (j = m) END Match;
 
 END Strings.
