@@ -344,6 +344,10 @@ BEGIN x := t.x; IF autoIndent THEN t.MaybeRemoveIndent END;
     IF t.x = 0 THEN spaces := x END;
     IF autoIndent THEN
       WHILE (spaces < t.cur.len) & (t.cur.s[spaces] = ' ') DO INC(spaces) END;
+      (* The indent and the second part of the line must fit *)
+      IF spaces > LEN(L.s) - 1 - (t.cur.len - t.x) THEN
+        spaces := LEN(L.s) - 1 - (t.cur.len - t.x)
+      END;
       FOR i := 0 TO spaces - 1 DO L.s[i] := ' ' END
     END;
     IF t.x < t.cur.len THEN (* Перенести вторую часть строки *)
