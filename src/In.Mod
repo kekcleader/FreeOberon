@@ -365,20 +365,14 @@ END String;
 
 (** Reads the name `s` at the current position according to the file name
     format of the operating system (e.g. "lib/My.Mod" under Unix).
-    Skips the 0AX in the end (if any).
+     The name is read in the same way as a word is read by `Word`, so
+    it cannot have spaces in it.
 %RU Считывает имя `s` в текущей позиции в соответствии с форматом имени файла
     операционной системы (например, "lib/My.Mod" под Unix).
-    Пропускает 0AX в конце (если есть). *)
+     Имя считывается так же, как `Word` считывает слово, поэтому в нём
+    не может быть пробелов. *)
 PROCEDURE Name*(VAR s: ARRAY OF CHAR);
-VAR c: CHAR;
-  i: INTEGER;
-BEGIN i := 0; Char(c);
-  WHILE c > ' ' DO
-    IF i < LEN(s) - 1 THEN s[i] := c; INC(i) ELSE Done := FALSE END;
-    Char(c)
-  END;
-  s[i] := 0X;
-  IF c = 0AX THEN Char(c) END
+BEGIN Word(s)
 END Name;
 
 (** Reads and puts in `x` a 32-bit real number (REAL) in format:
