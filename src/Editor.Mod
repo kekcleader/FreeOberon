@@ -940,6 +940,7 @@ END MoveToLineEdge;
 PROCEDURE HandleBackspace(c: Editor);
 BEGIN
   c.text.HandleBackspace;
+  IF c.text.y < c.text.scrY THEN MoveScreenByLine(c, FALSE) END;
   PrintText(c)
 END HandleBackspace;
 

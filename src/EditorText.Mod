@@ -36,7 +36,9 @@ TYPE
   LineDesc* = RECORD
     s*: String;
     len*: INTEGER; (** Actual amount characters before 0X *)
-    lineEndLen*: INTEGER; (** Character count of LF or CRLF (1 or 2) *)
+    lineEndLen*: INTEGER; (** Character count of LF or CRLF (1 or 2),
+      or 0 if the line is continued in the next one: a line of a file
+      that is longer than `s` is kept in several lines *)
     comLevel*: INTEGER; (** Comment level in start of string *)
     prev*, next*: Line
   END;
@@ -113,19 +115,28 @@ BEGIN
   t.changed := TRUE
 END RemoveLine;
 
-(** Combine the current line with the next one by attaching it to this one
+(** Combine the current line with the next one by attaching it to this one.
+    If they do not fit in one line, the current line takes what fits and
+    is continued in the next one, see LineDesc.lineEndLen
 %RU Объединить текущую строку со следующей, прицепив её к текущей *)
 PROCEDURE (t: Text) Combine2Lines, NEW;
-VAR i: INTEGER;
+VAR i, room: INTEGER;
   L: Line;
-BEGIN L := t.cur; ASSERT(L.next # NIL, 101); i := 0;
-  WHILE i <= L.next.len DO L.s[i + L.len] := L.next.s[i]; INC(i) END;
-  INC(L.len, L.next.len);
-  IF L.next = t.last THEN t.last := L END;
-  IF t.scrFirst = L.next THEN t.scrFirst := L; t.scrY := t.y
-  ELSIF t.scrY > t.y THEN DEC(t.scrY)
-  END;
-  t.RemoveLine(L.next)
+BEGIN L := t.cur; ASSERT(L.next # NIL, 101);
+  room := LEN(L.s) - 1 - L.len; (* How many characters can be added *)
+  IF L.next.len <= room THEN i := 0;
+    WHILE i <= L.next.len DO L.s[i + L.len] := L.next.s[i]; INC(i) END;
+    INC(L.len, L.next.len); L.lineEndLen := L.next.lineEndLen;
+    IF L.next = t.last THEN t.last := L END;
+    IF t.scrFirst = L.next THEN t.scrFirst := L; t.scrY := t.y
+    ELSIF t.scrY > t.y THEN DEC(t.scrY)
+    END;
+    t.RemoveLine(L.next)
+  ELSE (* Take what fits, the line is continued in the next one *)
+    FOR i := 0 TO room - 1 DO L.s[L.len + i] := L.next.s[i] END;
+    INC(L.len, room); L.s[L.len] := 0X;
+    L.next.Delete(0, room); L.lineEndLen := 0; t.changed := TRUE
+  END
 END Combine2Lines;
 
 PROCEDURE (t: Text) GetFirstSelLine*(): Line, NEW;
@@ -259,8 +270,11 @@ BEGIN
   ELSIF t.cur.prev # NIL THEN (* Курсор в начале строки и перед ней есть ещё строка *)
     t.cur := t.cur.prev;
     DEC(t.y); t.x := t.cur.len;
-    t.Combine2Lines;
-    t.changed := TRUE
+    IF t.cur.lineEndLen # 0 THEN t.Combine2Lines; t.changed := TRUE
+    ELSE (* The line is continued where the cursor was, see
+            LineDesc.lineEndLen: delete the character before that place *)
+      t.HandleBackspace
+    END
   END
 END HandleBackspace;
 
@@ -269,11 +283,22 @@ BEGIN
   IF t.selected THEN
     t.DeleteSelection;
     t.selected := FALSE
-  ELSIF t.x < t.cur.len THEN
-    t.cur.Delete(t.x, 1);
-    t.changed := TRUE
-  ELSIF t.cur.next # NIL THEN (* Cursor at line end & this line is not last *)
-    t.Combine2Lines
+  ELSE
+    (* At the end of a line that is continued in the next one, see
+       LineDesc.lineEndLen: bring the continuation here if there is room *)
+    WHILE (t.x = t.cur.len) & (t.cur.lineEndLen = 0) & (t.cur.next # NIL) &
+          ((t.cur.len < LEN(t.cur.s) - 1) OR (t.cur.next.len = 0))
+    DO t.Combine2Lines
+    END;
+    IF t.x < t.cur.len THEN
+      t.cur.Delete(t.x, 1);
+      t.changed := TRUE
+    ELSIF t.cur.next # NIL THEN (* Cursor at line end & this line is not last *)
+      IF t.cur.lineEndLen # 0 THEN t.Combine2Lines
+      ELSE t.cur.next.Delete(0, 1) (* The line is full *)
+      END;
+      t.changed := TRUE
+    END
   END
 END HandleDelete;
 
@@ -293,10 +318,11 @@ BEGIN
 END MaybeRemoveIndent;
 
 PROCEDURE (t: Text) HandleEnter*(autoIndent: BOOLEAN), NEW;
-VAR L: Line; x, i, spaces: INTEGER;
+VAR L: Line; x, i, spaces, endLen: INTEGER;
 BEGIN x := t.x; IF autoIndent THEN t.MaybeRemoveIndent END;
   L := NewLine(); spaces := 0;
-  IF t.winLineEndings THEN L.lineEndLen := 2 ELSE L.lineEndLen := 1 END;
+  IF t.winLineEndings THEN endLen := 2 ELSE endLen := 1 END;
+  L.lineEndLen := endLen;
   IF (t.x = 0) & (t.cur.len # 0) THEN (* Начало непустой строки *)
     IF t.cur.prev # NIL THEN t.cur.prev.next := L END;
     L.next := t.cur; L.prev := t.cur.prev;
@@ -317,6 +343,8 @@ BEGIN x := t.x; IF autoIndent THEN t.MaybeRemoveIndent END;
       END
     END;
     L.len := t.cur.len + spaces - t.x; t.cur.s[t.x] := 0X; t.cur.len := t.x;
+    (* The new line break is after the first part *)
+    L.lineEndLen := t.cur.lineEndLen; t.cur.lineEndLen := endLen;
     IF t.cur.next # NIL THEN t.cur.next.prev := L END;
     L.next := t.cur.next; L.prev := t.cur; t.cur.next := L;
     IF t.last = t.cur THEN t.last := L END;
@@ -369,10 +397,10 @@ BEGIN
     WHILE (i < LEN(buf) - 1) & (x < len) DO
       buf[i] := L.s[x]; INC(i); INC(x)
     END;
-    L := L.next; INC(y); x := 0;
-    IF (y <= t.selB) & (i < LEN(buf) - 1) THEN
+    IF (y < t.selB) & (L.lineEndLen # 0) & (i < LEN(buf) - 1) THEN
       buf[i] := 0AX; INC(i)
-    END
+    END;
+    L := L.next; INC(y); x := 0
   END;
   buf[i] := 0X
 END CopySelection;
@@ -401,7 +429,9 @@ BEGIN success := FALSE;
     L := t.first;
     WHILE L # NIL DO
       WriteString(r, L.s);
-      IF L.next # NIL THEN WriteLn(r, L.lineEndLen = 2) END;
+      IF (L.next # NIL) & (L.lineEndLen # 0) THEN
+        WriteLn(r, L.lineEndLen = 2)
+      END;
       L := L.next
     END;
     Files.Register(f);
@@ -466,7 +496,7 @@ VAR i, centerY: INTEGER; L: Line;
 BEGIN L := t.first; t.x := 0; t.y := 0;
   REPEAT
     WHILE (L.s[t.x] # 0X) & (pos > 0) DO DEC(pos); INC(t.x) END;
-    IF (pos >= L.lineEndLen) & (L.next # NIL) THEN
+    IF (L.s[t.x] = 0X) & (pos >= L.lineEndLen) & (L.next # NIL) THEN
       DEC(pos, L.lineEndLen); L := L.next; INC(t.y); t.x := 0
     END
   UNTIL (L.next = NIL) OR (pos = 0);
