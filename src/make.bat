@@ -22,17 +22,17 @@ ECHO ON
 @IF ERRORLEVEL 1 GOTO ERR
 %OFR% -Cw Utf8.Mod
 @IF ERRORLEVEL 1 GOTO ERR
-%OFR% -Cw Strings.Mod
-@IF ERRORLEVEL 1 GOTO ERR
 %OFR% -Cw Reals.Mod
+@IF ERRORLEVEL 1 GOTO ERR
+%OFR% -Cw Out.Mod
+@IF ERRORLEVEL 1 GOTO ERR
+%OFR% -Cw Strings.Mod
 @IF ERRORLEVEL 1 GOTO ERR
 %OFR% -Cw Int.Mod
 @IF ERRORLEVEL 1 GOTO ERR
 %OFR% -7w Time.Mod
 @IF ERRORLEVEL 1 GOTO ERR
 %OFR% -Cw In.Mod
-@IF ERRORLEVEL 1 GOTO ERR
-%OFR% -Cw Out.Mod
 @IF ERRORLEVEL 1 GOTO ERR
 %OFR% -7w Debug.Mod
 @IF ERRORLEVEL 1 GOTO ERR
@@ -58,7 +58,8 @@ ECHO ON
 @IF ERRORLEVEL 1 GOTO ERR
 %OFR% -7w Sound.Mod
 @IF ERRORLEVEL 1 GOTO ERR
-%OFR% -7w TermBox.Mod
+REM The default TermBox works through a POSIX terminal
+%OFR% -7w TermBox\Graph\TermBox.Mod
 @IF ERRORLEVEL 1 GOTO ERR
 %OFR% -Cw Term.Mod
 @IF ERRORLEVEL 1 GOTO ERR
@@ -121,10 +122,10 @@ windres resources.rc resources.o
 @IF ERRORLEVEL 1 GOTO ERR
 
 %CCFULL% -o ..\%PROG1%.exe resources.o ^
-  Graph.c Sound.c TermBox.c ^
+  Graph.c TermBox.c ^
   Config.c Func.c Debug.c ^
   Term.c term/term_win32.c platformutils/platformutils.c ^
-  Term.c OV.c FoStrings.c EditorText.c Editor.c Builder.c ^
+  OV.c FoStrings.c EditorText.c Editor.c Builder.c ^
   FreeOberon.c ^
   ..\Data\bin\FreeOberon.a ^
   %OFRDIR%\Lib\Ofront.a ^
@@ -133,6 +134,7 @@ windres resources.rc resources.o
   -Wl,-e_WinMain@16 ^
   -nostartfiles %OFRDIR%\..\..\Mod\Lib\crt1.c ^
   -Wl,-subsystem,windows
+@IF ERRORLEVEL 1 GOTO ERR
 
 %CCFULL% -o ..\%PROG2%.exe ^
   FoStrings.c Builder.c ^

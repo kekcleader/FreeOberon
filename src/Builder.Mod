@@ -698,9 +698,9 @@ BEGIN res := 0(*OK*); foreign := FALSE;
   IF IsSysModule(modname) THEN
     NEW(p); p.next := NIL;
     IF modname = 'Sound' THEN p.s := 'Graph'
-    ELSIF (modname = 'TermBox') &
-        GetVariant('TermBox', varStr) & (varStr = 'Graph')
-    THEN p.s := 'Graph'
+    ELSIF (modname = 'TermBox') & (Config.isWindows OR
+        GetVariant('TermBox', varStr) & (varStr = 'Graph'))
+    THEN p.s := 'Graph' (* On Windows it is the only variant, see make.bat *)
     ELSE p.s := modname$
     END;
     p.fname[0] := 0X;
