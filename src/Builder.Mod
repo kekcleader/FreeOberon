@@ -205,8 +205,11 @@ PROCEDURE ParseErrors(VAR s: ARRAY OF CHAR; fname: ARRAY OF CHAR;
     VAR line, col, error: INTEGER);
 VAR i, j: INTEGER; found, done: BOOLEAN;
 BEGIN fname[0] := 0X; line := 1; col := 1; error := 0;
-  StringsFindNext(' translating ', s, 0, found, i);
-  IF found THEN INC(i, 13); j := 0; (* Read module name *)
+  (* The compiler does not print the module name after this word if it
+     finds an error in the heading of the module *)
+  StringsFindNext(' translating', s, 0, found, i);
+  IF found THEN INC(i, 12); j := 0; (* Read module name *)
+    IF s[i] = ' ' THEN INC(i) END;
     WHILE (j < LEN(fname) - 1) & (s[i] > ' ') DO
       fname[j] := s[i]; INC(i); INC(j)
     END;
