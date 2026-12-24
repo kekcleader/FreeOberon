@@ -176,23 +176,27 @@ BEGIN
 END SplitPiece;
 
 (** Adds piece of text `T` from `beg` (inclusive) to `end` (exclusive) to
-    the end of buffer `B` *)
+    the end of buffer `B`.
+     If `end` is after the end of the text, the end of the text is meant.
+    If `beg` is not less than `end`, nothing is added *)
 PROCEDURE Save*(T: Text; beg, end: INTEGER; B: Buffer);
 VAR p, q, qb, qe: Piece; org: INTEGER;
 BEGIN
   IF end > T.len THEN end := T.len END;
-  FindPiece(T, beg, org, p);
-  NEW(qb); qb^ := p^;
-  qb.len := qb.len - (beg - org);
-  qb.off := qb.off + (beg - org);
-  qe := qb;
-  WHILE end > org + p.len DO 
-    org := org + p.len; p := p.next;
-    NEW(q); q^ := p^; qe.next := q; q.prev := qe; qe := q
-  END;
-  qe.next := NIL; qe.len := qe.len - (org + p.len - end);
-  B.last.next := qb; qb.prev := B.last; B.last := qe;
-  B.len := B.len + (end - beg)
+  IF beg < end THEN
+    FindPiece(T, beg, org, p);
+    NEW(qb); qb^ := p^;
+    qb.len := qb.len - (beg - org);
+    qb.off := qb.off + (beg - org);
+    qe := qb;
+    WHILE end > org + p.len DO
+      org := org + p.len; p := p.next;
+      NEW(q); q^ := p^; qe.next := q; q.prev := qe; qe := q
+    END;
+    qe.next := NIL; qe.len := qe.len - (org + p.len - end);
+    B.last.next := qb; qb.prev := B.last; B.last := qe;
+    B.len := B.len + (end - beg)
+  END
 END Save;
 
 (** Copies the contents of the source buffer `SB` to the
@@ -232,22 +236,28 @@ END Append;
 
 (** Copies a piece of text `T` from position `beg` (inclusive) to
     position `end` (exclusive) to buffer `B` and deletes this piece
-    from text `T`. The previous content of `B` is deleted *)
+    from text `T`. The previous content of `B` is deleted.
+     If `end` is after the end of the text, the end of the text is meant.
+    If `beg` is not less than `end`, the text is not changed and `B`
+    becomes empty *)
 PROCEDURE Delete*(T: Text; beg, end: INTEGER; B: Buffer);
 VAR pb, pe, pbr, per: Piece; orgb, orge: INTEGER;
 BEGIN
   IF end > T.len THEN end := T.len END;
-  FindPiece(T, beg, orgb, pb); SplitPiece(pb, beg - orgb, pbr);
-  FindPiece(T, end, orge, pe);
-  SplitPiece(pe, end - orge, per);
-  IF T.org >= orgb THEN (* Adjust cache *)
-    T.org := orgb - pb.prev.len; T.pce := pb.prev
-  END;
-  B.header.next := pbr; B.last := per.prev;
-  B.last.next := NIL; B.len := end - beg;
-  per.prev := pbr.prev; pbr.prev.next := per;
-  T.len := T.len - B.len;
-  T.changed := TRUE
+  IF beg < end THEN
+    FindPiece(T, beg, orgb, pb); SplitPiece(pb, beg - orgb, pbr);
+    FindPiece(T, end, orge, pe);
+    SplitPiece(pe, end - orge, per);
+    IF T.org >= orgb THEN (* Adjust cache *)
+      T.org := orgb - pb.prev.len; T.pce := pb.prev
+    END;
+    B.header.next := pbr; B.last := per.prev;
+    B.last.next := NIL; B.len := end - beg;
+    per.prev := pbr.prev; pbr.prev.next := per;
+    T.len := T.len - B.len;
+    T.changed := TRUE
+  ELSE B.header.next := NIL; B.last := B.header; B.len := 0
+  END
 END Delete;
 
 (** Changes the color of the piece of `T` at [bef; end) to `col`.
@@ -256,10 +266,12 @@ PROCEDURE ChangeColor*(T: Text; beg, end: INTEGER; col: INTEGER); (*!FIXME does 
 VAR pb, pe, p: Piece; org: INTEGER;
 BEGIN
   IF end > T.len THEN end := T.len END;
-  FindPiece(T, beg, org, p); SplitPiece(p, beg - org, pb);
-  FindPiece(T, end, org, p); SplitPiece(p, end - org, pe);
-  p := pb; REPEAT p.col := col; p := p.next UNTIL p = pe;
-  T.changed := TRUE
+  IF beg < end THEN
+    FindPiece(T, beg, org, p); SplitPiece(p, beg - org, pb);
+    FindPiece(T, end, org, p); SplitPiece(p, end - org, pe);
+    p := pb; REPEAT p.col := col; p := p.next UNTIL p = pe;
+    T.changed := TRUE
+  END
 END ChangeColor;
 
 (** Puts in `col` the color of a character in `T` at position `pos` *)
@@ -299,8 +311,8 @@ BEGIN
       END;
       INC(R.off, Files.Pos(R.rider) - pos);
       IF R.off >= R.ref.len THEN
-        R.org := R.org + R.ref.len; R.ref := R.ref.next; R.off := 0;
-        Files.Set(R.rider, R.ref.f, R.ref.off)
+        R.org := R.org + R.ref.len; R.ref := R.ref.next;
+        R.off := 0; Files.Set(R.rider, R.ref.f, R.ref.off)
       END
     END
   END

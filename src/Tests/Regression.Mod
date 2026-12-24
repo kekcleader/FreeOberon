@@ -384,6 +384,25 @@ BEGIN NEW(T); Texts.Open(T, ''); Texts.OpenWriter(W);
     'Texts.Read: after the end of the text')
 END TestTextsEnd;
 
+(* Empty ranges of a text *)
+PROCEDURE TestTextsEmpty;
+VAR T: Texts.Text;
+  W: Texts.Writer;
+  B: Texts.Buffer;
+  col: INTEGER;
+BEGIN NEW(T); Texts.Open(T, ''); Texts.OpenWriter(W);
+  NEW(B); Texts.OpenBuf(B);
+  Texts.WriteString(W, 'abcd'); Texts.Append(T, W.buf);
+  Texts.Save(T, 2, 2, B); Texts.Insert(T, 1, B);
+  Check(TextIs(T, 'abcd'), 'Texts.Save: empty range');
+  Texts.Save(T, 0, 2, B); Texts.Delete(T, 3, 3, B);
+  Check(B.len = 0, 'Texts.Delete: empty range, the buffer');
+  Texts.Insert(T, 1, B);
+  Check(TextIs(T, 'abcd') & (T.len = 4), 'Texts.Delete: empty range');
+  Texts.ChangeColor(T, 1, 1, 5); Texts.GetColor(T, 0, col);
+  Check(col = 0, 'Texts.ChangeColor: empty range')
+END TestTextsEmpty;
+
 (** The lengths and the positions in a text are in bytes of UTF-8 *)
 PROCEDURE TestTexts;
 VAR T: Texts.Text;
@@ -432,7 +451,7 @@ BEGIN NEW(T); Texts.Open(T, ''); Texts.OpenWriter(W);
   Check((S.class = Texts.String) & (S.len = 3), 'Texts.Scan: length of string');
   Texts.Scan(S);
   Check((S.class = Texts.Char) & (S.c = '-'), 'Texts.Scan: minus at the end');
-  TestTextsEnd
+  TestTextsEnd; TestTextsEmpty
 END TestTexts;
 
 PROCEDURE TestAllCharacters;
