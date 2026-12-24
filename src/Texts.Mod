@@ -100,26 +100,21 @@ BEGIN f := Files.Base(R); Q := Trailer();
   q.f := f; q.off := 0;
   Q.next := q; q.prev := Q;
   q.next := Q; Q.prev := q;
-  T.trailer := Q; T.len := q.len
+  T.trailer := Q; T.len := q.len;
+  T.changed := FALSE; T.org := -1; T.pce := T.trailer (* Init cache *)
 END Load;
 
 (** Initialize Text `T`.
      If `name` is non-empty, open file with name `name` and load it in `T`.
      If `name` is an empty string, create a new empty Text *)
 PROCEDURE Open*(T: Text; name: ARRAY OF CHAR);
-VAR f: Files.File; R: Files.Rider; Q, q: Piece;
-  len: INTEGER;
+VAR f: Files.File; R: Files.Rider; Q: Piece;
 BEGIN f := Files.Old(name);
-  IF f # NIL THEN
-    Files.Set(R, f, 0);
-    Load(R, T);
-    len := Files.Length(f); Q := Trailer();
-    NEW(q); q.col := 0; q.f := f; q.off := 0; q.len := len;
-    Q.next := q; q.prev := Q; q.next := Q; Q.prev := q; T.trailer := Q; T.len := len
+  IF f # NIL THEN Files.Set(R, f, 0); Load(R, T)
   ELSE (* Create new text *)
-    Q := Trailer(); Q.next := Q; Q.prev := Q; T.trailer := Q; T.len := 0
-  END;
-  T.changed := FALSE; T.org := -1; T.pce := T.trailer (* Init cache *)
+    Q := Trailer(); Q.next := Q; Q.prev := Q; T.trailer := Q; T.len := 0;
+    T.changed := FALSE; T.org := -1; T.pce := T.trailer (* Init cache *)
+  END
 END Open;
 
 (** Write text `T` into a file via rider `r` attached to the file *)

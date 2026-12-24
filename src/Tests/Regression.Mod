@@ -120,6 +120,8 @@ END TestStrings;
 (** The lengths and the positions in a text are in bytes of UTF-8 *)
 PROCEDURE TestTexts;
 VAR T: Texts.Text;
+  F: Files.File;
+  r: Files.Rider;
   W: Texts.Writer;
   R: Texts.Reader;
   s: ARRAY 16 OF CHAR;
@@ -131,7 +133,12 @@ BEGIN NEW(T); Texts.Open(T, ''); Texts.OpenWriter(W);
   i := 0; Texts.OpenReader(R, T, 0); Texts.Read(R, s[0]);
   WHILE ~R.eot & (i < LEN(s) - 1) DO INC(i); Texts.Read(R, s[i]) END;
   s[i] := 0X;
-  Check(s = 'Приёжвет', 'Texts.Insert: letters that are not ASCII')
+  Check(s = 'Приёжвет', 'Texts.Insert: letters that are not ASCII');
+  Texts.Close(T, 'Regression.tmp');
+  F := Files.Old('Regression.tmp'); Files.Set(r, F, 0);
+  NEW(T); Texts.Load(r, T); Texts.OpenReader(R, T, 0); Texts.Read(R, s[0]);
+  Check(s[0] = 'П', 'Texts.Load: text can be read');
+  T := NIL; F := NIL; Files.Delete('Regression.tmp', i)
 END TestTexts;
 
 PROCEDURE TestAllCharacters;
