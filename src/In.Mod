@@ -180,63 +180,96 @@ BEGIN StartRead;
   END
 END Char;
 
-(** Returns 64-bit integer at the current position according to the format:
-     IntConst = [-] (digit {digit} | digit {hexDigit} "H").
-%RU Возвращает 64-битное целое число в текущей позиции согласно формату:
-     IntConst = [-] (digit {digit} | digit {hexDigit} "H"). *)
-PROCEDURE HugeInt*(VAR h: LONGINT);
-VAR ok, neg, hex, endofnum: BOOLEAN;
-  decacc, hexacc, digit: LONGINT;
-BEGIN StartAndSkip;
-  ok := FALSE;
+(* Reads an integer that has the given number of bits and puts it in h.
+   If there is no integer at the current position or it does not fit
+   in so many bits, sets Done to FALSE and puts 0 in h *)
+PROCEDURE ReadInt(bits: INTEGER; VAR h: LONGINT);
+VAR ok, neg, hex: BOOLEAN;
+  decOk: BOOLEAN; (* The number fits if it is decimal *)
+  min: LONGINT; (* The least number of so many bits *)
+  dec: LONGINT; (* The number if it is decimal, with a minus: the least
+                   number has no positive counterpart *)
+  x: LONGINT; (* The number if it is hexadecimal *)
+  n: INTEGER; (* Number of hexadecimal digits without the zeros in front *)
+  d: INTEGER;
+BEGIN StartAndSkip; ok := FALSE;
   IF readState = ready THEN
     neg := nextch = '-'; IF neg THEN ReadChar END;
-    hex := FALSE;
-    endofnum := FALSE;
-    decacc := 0;
-    hexacc := 0;
-    WHILE (readState = ready) & ~endofnum DO
-      digit := -1;
-      IF (nextch >= '0') & (nextch <= '9') THEN
-        digit := ORD(nextch) MOD 16
-      ELSIF (nextch >= 'a') & (nextch <= 'f') OR
-            (nextch >= 'A') & (nextch <= 'F') THEN
-        digit := ORD(nextch) MOD 16 + 9; hex := TRUE
-      END;
-      IF digit >= 0 THEN
-        ok := TRUE;
-        decacc := decacc * 10 + digit;
-        hexacc := hexacc * 16 + digit;
+    IF (readState = ready) & ('0' <= nextch) & (nextch <= '9') THEN
+      min := ASH(MIN(LONGINT), bits - 64);
+      hex := FALSE; decOk := TRUE; dec := 0; x := 0; n := 0;
+      WHILE (readState = ready) & (('0' <= nextch) & (nextch <= '9') OR
+            ('A' <= nextch) & (nextch <= 'F')) DO
+        IF nextch <= '9' THEN d := ORD(nextch) - ORD('0');
+          IF decOk & (dec >= (min + d + 9) DIV 10) THEN dec := dec * 10 - d
+          ELSE decOk := FALSE
+          END
+        ELSE d := ORD(nextch) - ORD('A') + 10; hex := TRUE
+        END;
+        IF (n # 0) OR (d # 0) THEN INC(n);
+          IF n <= bits DIV 4 THEN
+            (* A number with the highest bit set is negative: 0FFFFFFFFH
+               of 32 bits is -1. Here -min DIV 16 is that bit before the
+               last digit is added *)
+            IF (n = bits DIV 4) & (x >= -(min DIV 16)) THEN
+              INC(x, min DIV 8)
+            END;
+            x := x * 16 + d
+          END
+        END;
         ReadChar
-      ELSIF nextch = 'H' THEN
-        hex := TRUE; endofnum := TRUE; ReadChar
-      ELSE
-        endofnum := TRUE
+      END;
+      IF (readState = ready) & (nextch = 'H') THEN ReadChar;
+        ok := n <= bits DIV 4;
+        IF neg & (x # min) THEN h := -x ELSE h := x END
+      ELSIF ~hex & decOk & (neg OR (dec # min)) THEN ok := TRUE;
+        IF neg THEN h := dec ELSE h := -dec END
       END
-    END;
-    IF ok THEN
-      IF hex THEN h := hexacc ELSE h := decacc END;
-      IF neg THEN h := -h END
-    ELSE h := 0
     END
   END;
   WHILE (readState = ready) & (nextch <= ' ') & (nextch # 0AX) DO ReadChar END;
   IF (readState = ready) & (nextch = 0AX) THEN readState := pending END;
-  IF ~ok THEN Done := FALSE END
+  IF ~ok THEN Done := FALSE; h := 0 END
+END ReadInt;
+
+(** Returns 64-bit integer at the current position according to the format:
+     IntConst = ["-"] digit ({digit} | {hexDigit} "H").
+     A hexadecimal digit is a digit or a capital letter from A to F.
+    A hexadecimal number that has the highest bit set is negative:
+    0FFFFFFFFFFFFFFFFH is -1.
+     If there is no number in this format at the current position, or
+    the number does not fit in 64 bits, puts 0 in `h` and sets `Done`
+    to FALSE.
+%RU Возвращает 64-битное целое число в текущей позиции согласно формату:
+     IntConst = ["-"] digit ({digit} | {hexDigit} "H").
+     Шестнадцатеричная цифра это цифра или заглавная буква от A до F.
+    Шестнадцатеричное число, в котором установлен старший бит,
+    отрицательное: 0FFFFFFFFFFFFFFFFH это -1.
+     Если в текущей позиции нет числа в этом формате или число
+    не помещается в 64 бита, помещает в `h` ноль и присваивает `Done`
+    значение FALSE. *)
+PROCEDURE HugeInt*(VAR h: LONGINT);
+BEGIN ReadInt(64, h)
 END HugeInt;
 
-(** Returns 16-bit integer in the same way as HugeInt does
-%RU Возвращает 16-битное целое число так же, как это делает HugeInt *)
+(** Returns 16-bit integer in the same way as HugeInt does. The number
+    must fit in 16 bits: from -32768 to 32767, or up to 0FFFFH
+%RU Возвращает 16-битное целое число так же, как это делает HugeInt.
+    Число должно помещаться в 16 бит: от -32768 до 32767 или до 0FFFFH *)
 PROCEDURE Int16*(VAR i: SHORTINT);
 VAR h: LONGINT;
-BEGIN HugeInt(h); i := SHORT(SHORT(h)) (*!FIXME check range, update Done*)
+BEGIN ReadInt(16, h); i := SHORT(SHORT(h))
 END Int16;
 
-(** Returns 32-bit integer in the same way as HugeInt does
-%RU Возвращает 32-битное целое число так же, как это делает HugeInt *)
+(** Returns 32-bit integer in the same way as HugeInt does. The number
+    must fit in 32 bits: from -2147483648 to 2147483647, or up to
+    0FFFFFFFFH
+%RU Возвращает 32-битное целое число так же, как это делает HugeInt.
+    Число должно помещаться в 32 бита: от -2147483648 до 2147483647
+    или до 0FFFFFFFFH *)
 PROCEDURE Int*(VAR i: INTEGER); (*32-bit INTEGER alias*)
 VAR h: LONGINT;
-BEGIN HugeInt(h); i := SHORT(h) (*!FIXME check range, update Done*)
+BEGIN ReadInt(32, h); i := SHORT(h)
 END Int;
 
 (** Alias for Int. Does the same thing
