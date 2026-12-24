@@ -92,6 +92,8 @@ VAR F: Files.File;
   r: Files.Rider;
   b: BYTE;
   c, d: CHAR;
+  n: INTEGER;
+  ok: BOOLEAN;
 BEGIN
   F := Files.New(''); Files.Set(r, F, 0);
   Files.WriteChar(r, CHR(0D83DH)); Files.WriteChar(r, CHR(0DE00H)); (* U+1F600 *)
@@ -101,7 +103,22 @@ BEGIN
   Files.Write(r, 0F0H); Files.Write(r, 9FH); Files.Write(r, 98H);
   Files.Write(r, 80H);
   Files.Set(r, F, 0); Files.ReadChar(r, c); Files.ReadChar(r, d);
-  Check((ORD(c) = 0D83DH) & (ORD(d) = 0DE00H), 'Files.ReadChar: above U+FFFF')
+  Check((ORD(c) = 0D83DH) & (ORD(d) = 0DE00H), 'Files.ReadChar: above U+FFFF');
+  (* Bytes that are not UTF-8: a, 80H, b, 0C3H, c, then 0E2H 82H at the end *)
+  F := Files.New(''); Files.Set(r, F, 0);
+  Files.Write(r, ORD('a')); Files.Write(r, 80H); Files.Write(r, ORD('b'));
+  Files.Write(r, 0C3H); Files.Write(r, ORD('c')); Files.Write(r, 0E2H);
+  Files.Write(r, 82H);
+  Files.Set(r, F, 0); n := 0; ok := TRUE; Files.ReadChar(r, c);
+  WHILE ~r.eof & (n < 9) DO
+    IF n = 0 THEN ok := ok & (c = 'a')
+    ELSIF n = 2 THEN ok := ok & (c = 'b')
+    ELSIF n = 4 THEN ok := ok & (c = 'c')
+    ELSE ok := ok & (ORD(c) = 0FFFDH)
+    END;
+    INC(n); Files.ReadChar(r, c)
+  END;
+  Check(ok & (n = 6), 'Files.ReadChar: bytes that are not UTF-8')
 END TestFileChars;
 
 PROCEDURE TestFileLines;

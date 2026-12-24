@@ -597,6 +597,15 @@ END ReadShortChar;
      A character above U+FFFF is two values of type CHAR, a UTF-16 pair.
     Its first half is put in `x`, and the next call puts its second half
     there without reading from the file.
+     Bytes that are not a UTF-8-encoded character give the character U+FFFD.
+    It stands for one byte that cannot begin a character, or for the
+    beginning of a character together with those of the bytes after it that
+    continue it. The byte that breaks a character off is not read, so the
+    next call begins with it. A character that is broken off by the end of
+    the file gives U+FFFD too, and `r.eof` becomes TRUE only on the next
+    call, when there is nothing to read. Characters that are encoded with
+    more bytes than needed, halves of UTF-16 pairs and codes above 10FFFFH
+    give U+FFFD as well.
      The rider `r` must have been set to a file using Set.
 %RU Считывает до четырех байт (но не менее одного байта) из файла,
     расценивает их как литеру, закодированную в UTF-8, и помещает
@@ -604,26 +613,42 @@ END ReadShortChar;
      Литера выше U+FFFF -- это два значения типа CHAR, пара UTF-16.
     Её первая половина помещается в `x`, а следующий вызов помещает туда
     вторую половину, не читая из файла.
+     Байты, которые не являются литерой в кодировке UTF-8, дают литеру
+    U+FFFD. Она заменяет один байт, с которого литера начинаться не может,
+    или начало литеры вместе с теми байтами после него, которые её
+    продолжают. Байт, на котором литера оборвалась, не считывается, и
+    следующий вызов начинает с него. Литера, оборванная концом файла, тоже
+    даёт U+FFFD, а `r.eof` становится TRUE только при следующем вызове,
+    когда читать нечего. Литеры, закодированные большим числом байтов, чем
+    нужно, половины пар UTF-16 и коды выше 10FFFFH тоже дают U+FFFD.
      Бегунок `r` должен быть установлен на файл с помощью Set. *)
 PROCEDURE ReadChar*(VAR r: Rider; VAR x: CHAR);
-VAR b: BYTE; y: INTEGER;
+CONST bad = 0FFFDH; (* Stands for bytes that are not a character *)
+VAR b: BYTE;
+  y: INTEGER; (* Code of the character *)
+  n: INTEGER; (* Number of bytes of the character that are not read yet *)
+  min: INTEGER; (* The least code that needs so many bytes *)
+  pos: INTEGER;
 BEGIN
   IF r.low # 0X THEN x := r.low; r.low := 0X; RETURN END;
   Read(r, b); y := b;
-  IF y > 80H THEN Read(r, b); b := SYSTEM.VAL(BYTE, b MOD 64); (* Not 1 byte *)
-    IF y DIV 32 = 6 THEN (* 2 bytes *)
-      y := y MOD 32 * 64 + b
-    ELSIF y DIV 16 = 14 THEN (* 3 bytes *)
-      y := (y MOD 16 * 64 + b) * 64;
-      Read(r, b); INC(y, b MOD 64)
-    ELSIF y DIV 8 = 30 THEN (* 4 bytes *)
-      y := (y MOD 8 * 64 + b) * 64;
-      Read(r, b); y := (y + b MOD 64) * 64;
-      Read(r, b); INC(y, b MOD 64)
-    ELSE y := 0
+  IF y >= 80H THEN
+    IF (0C2H <= y) & (y < 0E0H) THEN n := 1; y := y MOD 32; min := 80H
+    ELSIF (0E0H <= y) & (y < 0F0H) THEN n := 2; y := y MOD 16; min := 800H
+    ELSIF (0F0H <= y) & (y < 0F5H) THEN n := 3; y := y MOD 8; min := 10000H
+    ELSE n := 0; y := bad; min := 0 (* Not the first byte of a character *)
+    END;
+    WHILE n # 0 DO pos := Pos(r); Read(r, b);
+      IF (Pos(r) # pos) & (b DIV 64 = 2) THEN y := y * 64 + b MOD 64; DEC(n)
+      ELSE y := bad; n := 0;
+        IF Pos(r) # pos THEN DEC(r.offset) (* The byte is left unread *)
+        ELSE r.eof := FALSE (* Not the end yet: U+FFFD is given *)
+        END
+      END
+    END;
+    IF (y < min) OR (0D800H <= y) & (y < 0E000H) OR (y > 10FFFFH) THEN
+      y := bad
     END
-    (*!TODO: IF (UTF-8 error occurred) & ~r.justSet THEN yield error char
-             ELSE skip to next char (but only one skip is allowed) END*)
   END;
   IF y >= 10000H THEN DEC(y, 10000H);
     r.low := CHR(0DC00H + y MOD 400H); y := 0D800H + y DIV 400H
